@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#121216">
+<title>Kolejka muzyki</title>
+<style>
+  :root{
+    --bg:#121216; --card:#1d1d24; --card2:#26262f; --line:#33333e;
+    --text:#f3f3f6; --muted:#9a9aa8; --accent:#8b5cf6; --accent2:#a78bfa;
+    --ok:#22c55e; --err:#ef4444; --warn:#f59e0b;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--text);font:17px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  input{-webkit-user-select:text;user-select:text}
+  #app{max-width:900px;margin:0 auto;padding:20px 20px 60px}
+  h1{font-size:28px;margin:0}
+  h2{font-size:20px;margin:28px 0 12px;color:var(--muted);font-weight:600}
+  .card h2{margin-top:0}
+  button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
+  button:disabled{opacity:.45;cursor:default}
+  .top{display:flex;align-items:center;gap:16px;margin-bottom:20px;min-height:48px}
+  .top h1{flex:1}
+  .icon{font-size:26px;width:52px;height:52px;border-radius:14px;background:var(--card);color:var(--muted)}
+  .back{background:var(--card);padding:12px 18px;border-radius:14px;font-weight:600}
+  .big{display:block;width:100%;padding:24px;margin:20px 0 8px;border-radius:20px;background:var(--accent);font-size:26px;font-weight:700;color:#fff}
+  .big:active{background:var(--accent2)}
+  .btn{background:var(--card2);padding:12px 18px;border-radius:12px;font-weight:600}
+  .btn.primary{background:var(--accent);color:#fff}
+  .btn.danger{background:#3a1d22;color:#fca5a5}
+  .btn.small{padding:8px 12px;font-size:15px}
+  .rules{color:var(--muted);text-align:center;margin:6px 0 0;font-size:15px}
+  .muted{color:var(--muted)}
+  .err{color:#fca5a5}
+
+  .np{display:flex;gap:20px;align-items:center;background:var(--card);border-radius:22px;padding:18px}
+  .np img{width:150px;height:150px;border-radius:14px;object-fit:cover;background:var(--card2);flex:none}
+  .np-info{flex:1;min-width:0}
+  .np .label{color:var(--accent2);font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+  .np .title{font-size:26px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .np .artist{color:var(--muted);font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .np .by{margin-top:4px;font-size:16px}
+  .np.empty{flex-direction:column;justify-content:center;min-height:120px;text-align:center;gap:12px}
+  .bar{height:6px;background:var(--card2);border-radius:3px;margin-top:14px;overflow:hidden}
+  .bar div{height:100%;background:var(--accent);width:0}
+  .times{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin-top:4px}
+
+  .list{list-style:none;margin:0;padding:0}
+  .row{display:flex;align-items:center;gap:14px;padding:10px 12px;border-radius:14px;background:var(--card);margin-bottom:8px;width:100%;text-align:left}
+  .row img{width:56px;height:56px;border-radius:8px;object-fit:cover;background:var(--card2);flex:none}
+  .row .pos{width:26px;text-align:center;color:var(--muted);font-weight:700;flex:none}
+  .row .meta{flex:1;min-width:0}
+  .row .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .artist{color:var(--muted);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .who{text-align:right;display:flex;flex-direction:column;font-size:15px;flex:none;max-width:40%}
+  .row .why{color:var(--warn);font-size:14px}
+  .row.disabled{opacity:.5}
+  .row.next{outline:2px solid var(--accent)}
+  .empty{padding:18px;text-align:center}
+  button.row:active{background:var(--card2)}
+  .tag{display:inline-block;font-size:11px;font-weight:800;background:var(--card2);color:var(--muted);border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:middle}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+  .person{background:var(--card);border-radius:18px;padding:22px 16px;display:flex;flex-direction:column;gap:6px;align-items:center;min-height:110px;justify-content:center}
+  .person .pname{font-size:22px;font-weight:700}
+  .person .pstat{font-size:14px;color:var(--ok)}
+  .person.blocked .pstat{color:var(--warn)}
+  .person.blocked .pname{color:var(--muted)}
+  .person.add{border:2px dashed var(--line);background:transparent;color:var(--accent2);font-size:20px;font-weight:700}
+
+  input[type=search],input[type=text],input[type=password],input[type=number],input.txt{
+    width:100%;font:inherit;font-size:22px;padding:16px 18px;border-radius:16px;border:2px solid var(--line);
+    background:var(--card);color:var(--text);outline:none;-webkit-appearance:none}
+  input:focus{border-color:var(--accent)}
+  #results{margin-top:14px}
+
+  .pinbox{max-width:360px;margin:30px auto;text-align:center}
+  .dots{display:flex;justify-content:center;gap:14px;margin:24px 0;min-height:22px}
+  .dots span{width:20px;height:20px;border-radius:50%;background:var(--accent)}
+  .dots .hint{background:none;width:auto;height:auto;color:var(--muted)}
+  .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .keys button{background:var(--card);height:76px;border-radius:18px;font-size:30px;font-weight:600}
+  .keys button:active{background:var(--card2)}
+  .keys .ok{background:var(--accent);color:#fff;font-size:22px}
+
+  .card{background:var(--card);border-radius:18px;padding:18px;margin-bottom:16px}
+  .card .row{background:var(--card2)}
+  .setrow{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .setrow:last-child{border-bottom:0}
+  .setrow small{display:block;color:var(--muted)}
+  .setrow input[type=number]{width:110px;font-size:20px;padding:10px 12px;text-align:center}
+  .setrow input[type=checkbox]{width:28px;height:28px;accent-color:var(--accent)}
+  .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+  .inline{display:flex;gap:10px;margin-top:12px}
+  .inline input{font-size:18px;padding:12px 14px}
+
+  .setup{max-width:640px;margin:0 auto}
+  .setup h1{margin:10px 0 20px}
+  .steps{padding-left:22px}
+  .steps li{margin-bottom:14px}
+  .code{font-family:ui-monospace,Menlo,monospace;font-size:15px;background:var(--card);padding:10px 12px;border-radius:10px;margin:8px 0;word-break:break-all;-webkit-user-select:all;user-select:all}
+  label{display:block;margin:18px 0 6px;font-weight:600}
+  label input{margin-top:6px}
+
+  .toast{position:fixed;left:50%;bottom:30px;transform:translate(-50%,30px);opacity:0;pointer-events:none;
+    background:#2b2b36;color:#fff;padding:16px 22px;border-radius:16px;font-size:18px;font-weight:600;max-width:90%;
+    box-shadow:0 10px 30px rgba(0,0,0,.5);transition:.25s;text-align:center;z-index:9}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .toast.ok{border-left:6px solid var(--ok)}
+  .toast.err{border-left:6px solid var(--err)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" class="toast"></div>
+<script>
+'use strict';
+
+/* ================= Konfiguracja ================= */
+const SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing';
+const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '');
+const LS_STATE = 'kolejka_state_v1', LS_AUTH = 'kolejka_auth_v1', LS_VERIFIER = 'kolejka_verifier';
+const PUSH_BEFORE_MS = 25000;   // ile ms przed końcem utworu wysyłamy następny do Spotify
+const POLL_MS = 4000;
+const DEFAULT_SETTINGS = {
+  roundRobin: true,        // kolejka na zmianę
+  maxPending: 1,           // max utworów jednej osoby czekających w kolejce (0 = bez limitu)
+  cooldownMin: 10,         // minut między dodaniami jednej osoby (0 = wyłączone)
+  maxDurationMin: 8,       // maks. długość utworu w minutach (0 = bez limitu)
+  blockExplicit: false,
+  noRepeatCount: 30,       // nie pozwalaj powtórzyć utworu z ostatnich N zagranych
+  allowSelfRegister: true, // goście mogą sami dopisać swoje imię
+  requirePersonalPin: false,
+  adminPin: ''
+};
+
+/* ================= Stan ================= */
+function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+let S = load(LS_STATE) || {};
+S = Object.assign({ people: [], queue: [], history: [], currentRound: 0, pushed: null, nowBy: null }, S);
+S.settings = Object.assign({}, DEFAULT_SETTINGS, S.settings || {});
+let A = load(LS_AUTH) || {};
+function save() { localStorage.setItem(LS_STATE, JSON.stringify(S)); }
+function saveAuth() { localStorage.setItem(LS_AUTH, JSON.stringify(A)); }
+
+const U = { view: 'home', personId: null, q: '', results: [], searching: false, pinFor: null, pinBuf: '',
+  pinFails: 0, pinLockUntil: 0, player: null, playerAt: 0, playerErr: null, devices: null, setupErr: null };
+
+/* ================= Pomocnicze ================= */
+const $app = document.getElementById('app');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const fmtDur = ms => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const fmtLeft = ms => ms >= 60000 ? Math.ceil(ms / 60000) + ' min' : Math.max(1, Math.ceil(ms / 1000)) + ' s';
+const artists = t => (t.artists || []).map(a => a.name).join(', ') || (t.show && t.show.name) || '';
+const imgOf = (obj, i) => { const im = (obj && obj.images) || []; return ((im[i] || im[im.length - 1] || {}).url) || ''; };
+const personById = id => S.people.find(p => p.id === id);
+const personName = it => (personById(it.personId) || {}).name || it.personName || '—';
+function slim(t) {
+  return { id: t.id, uri: t.uri, name: t.name, artist: artists(t), img: imgOf(t.album, 1), imgSmall: imgOf(t.album, 2),
+    duration: t.duration_ms, explicit: !!t.explicit };
+}
+let toastT;
+function showToast(text, kind = 'ok', ms = 3500) {
+  const el = document.getElementById('toast');
+  el.textContent = text; el.className = 'toast show ' + kind;
+  clearTimeout(toastT); toastT = setTimeout(() => { el.className = 'toast'; }, ms);
+}
+
+/* ================= Logowanie Spotify (PKCE) ================= */
+function b64url(buf) {
+  let s = ''; new Uint8Array(buf).forEach(b => { s += String.fromCharCode(b); });
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function randStr(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return b64url(a).slice(0, n); }
+
+async function login() {
+  const verifier = randStr(64);
+  localStorage.setItem(LS_VERIFIER, verifier);
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  const p = new URLSearchParams({ client_id: A.clientId, response_type: 'code', redirect_uri: REDIRECT,
+    code_challenge_method: 'S256', code_challenge: challenge, scope: SCOPES });
+  location.href = 'https://accounts.spotify.com/authorize?' + p;
+}
+async function tokenRequest(params) {
+  const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error_description || j.error || ('HTTP ' + r.status)); e.code = j.error; throw e; }
+  A.access = j.access_token;
+  if (j.refresh_token) A.refresh = j.refresh_token;
+  A.expiresAt = Date.now() + (j.expires_in - 60) * 1000;
+  saveAuth();
+}
+async function handleRedirect() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('code') && !q.has('error')) return;
+  history.replaceState(null, '', REDIRECT);
+  if (q.get('error')) throw new Error(q.get('error') === 'access_denied' ? 'odmówiono dostępu' : q.get('error'));
+  await tokenRequest({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: REDIRECT,
+    client_id: A.clientId, code_verifier: localStorage.getItem(LS_VERIFIER) || '' });
+  localStorage.removeItem(LS_VERIFIER);
+}
+let refreshing = null;
+function refreshToken() {
+  if (!refreshing) {
+    refreshing = tokenRequest({ grant_type: 'refresh_token', refresh_token: A.refresh, client_id: A.clientId })
+      .catch(e => {
+        if (e.code === 'invalid_grant' || e.code === 'invalid_client') { A.access = null; A.refresh = null; saveAuth(); render(); }
+        throw e;
+      })
+      .finally(() => { refreshing = null; });
+  }
+  return refreshing;
+}
+
+class ApiErr extends Error { constructor(status, msg, reason) { super(msg); this.status = status; this.reason = reason; } }
+let backoffUntil = 0;
+async function api(path, opts = {}) {
+  if (!A.refresh) throw new ApiErr(401, 'Brak logowania do Spotify');
+  if (!A.access || Date.now() > A.expiresAt) await refreshToken();
+  const doFetch = () => fetch('https://api.spotify.com/v1' + path, Object.assign({}, opts, {
+    headers: Object.assign({ Authorization: 'Bearer ' + A.access }, opts.body ? { 'Content-Type': 'application/json' } : {})
+  }));
+  let r = await doFetch();
+  if (r.status === 401) { await refreshToken(); r = await doFetch(); }
+  if (r.status === 429) {
+    backoffUntil = Date.now() + ((+r.headers.get('Retry-After')) || 10) * 1000;
+    throw new ApiErr(429, 'Spotify prosi o chwilę przerwy, spróbuj za moment');
+  }
+  const text = await r.text();
+  let j = null; try { j = text ? JSON.parse(text) : null; } catch (e) { /* puste lub nie-JSON */ }
+  if (!r.ok) {
+    const reason = j && j.error && j.error.reason;
+    let msg = (j && j.error && j.error.message) || ('Błąd Spotify ' + r.status);
+    if (reason === 'PREMIUM_REQUIRED') msg = 'To konto Spotify nie ma Premium';
+    else if (reason === 'NO_ACTIVE_DEVICE' || r.status === 404) msg = 'Brak aktywnego urządzenia Spotify — włącz Spotify na urządzeniu, które gra';
+    else if (r.status === 403 && /registered/i.test(msg)) msg = 'To konto nie jest dodane w Spotify Developer Dashboard (User Management)';
+    throw new ApiErr(r.status, msg, reason);
+  }
+  return j;
+}
+
+/* ================= Zasady i kolejka ================= */
+function pendingOf(p) { return S.queue.filter(q => q.personId === p.id).length; }
+function canAdd(p) {
+  const s = S.settings;
+  const pending = pendingOf(p);
+  if (s.maxPending > 0 && pending >= s.maxPending)
+    return { ok: false, short: 'ma utwór w kolejce', why: `${p.name}, masz już ${pending} ${pending === 1 ? 'utwór' : 'utwory'} w kolejce. Poczekaj, aż zagra.` };
+  if (s.cooldownMin > 0 && p.lastAddAt) {
+    const left = p.lastAddAt + s.cooldownMin * 60000 - Date.now();
+    if (left > 0) return { ok: false, short: 'za ' + fmtLeft(left), why: `${p.name}, następny utwór możesz dodać za ${fmtLeft(left)}.` };
+  }
+  return { ok: true };
+}
+function trackProblem(t) {
+  const s = S.settings;
+  if (t.is_playable === false) return 'niedostępny w Spotify';
+  if (s.maxDurationMin > 0 && t.duration_ms > s.maxDurationMin * 60000) return `za długi (limit ${s.maxDurationMin} min)`;
+  if (s.blockExplicit && t.explicit) return 'treści explicit są wyłączone';
+  if (S.queue.some(q => q.track.id === t.id)) return 'już jest w kolejce';
+  if (U.player && U.player.item && U.player.item.id === t.id) return 'właśnie gra';
+  if (s.noRepeatCount > 0 && S.history.slice(0, s.noRepeatCount).some(h => h.track.id === t.id)) return 'grał niedawno';
+  return null;
+}
+function sortedQueue() {
+  const pid = S.pushed && S.pushed.itemId;
+  return S.queue.slice().sort((a, b) =>
+    ((b.id === pid) - (a.id === pid)) || (a.round - b.round) || (a.addedAt - b.addedAt));
+}
+function addToQueue(p, t) {
+  let round = 0;
+  if (S.settings.roundRobin) {
+    // "sprawiedliwa kolejka": każdy kolejny utwór tej samej osoby trafia do następnej rundy
+    round = Math.max(S.currentRound, (p.lastRound == null ? -1 : p.lastRound) + 1);
+    p.lastRound = round;
+  }
+  const now = Date.now();
+  S.queue.push({ id: uid(), track: slim(t), personId: p.id, personName: p.name, addedAt: now, round });
+  p.lastAddAt = now;
+  save();
+}
+
+/* ================= Synchronizacja ze Spotify ================= */
+let lastTrackId = null, changesSincePush = 0, polling = false;
+function matchesPushed(cur) {
+  const p = S.pushed;
+  if (!p || !cur) return false;
+  return cur.id === p.trackId || cur.uri === p.uri || (cur.linked_from && cur.linked_from.id === p.trackId) ||
+    (cur.name === p.name && artists(cur) === p.artist);
+}
+function markStarted(lost) {
+  const i = S.queue.findIndex(q => q.id === S.pushed.itemId);
+  if (i >= 0) {
+    const it = S.queue.splice(i, 1)[0];
+    S.currentRound = Math.max(S.currentRound, it.round);
+    S.history.unshift({ track: it.track, personName: personName(it), playedAt: Date.now() });
+    S.history = S.history.slice(0, 200);
+    if (!lost && U.player && U.player.item) S.nowBy = { trackId: U.player.item.id, name: personName(it) };
+  }
+  S.pushed = null; changesSincePush = 0;
+  save();
+}
+function setPushed(item) {
+  S.pushed = { itemId: item.id, trackId: item.track.id, uri: item.track.uri, name: item.track.name, artist: item.track.artist, at: Date.now() };
+  changesSincePush = 0;
+  save();
+}
+async function poll() {
+  if (!A.refresh || polling || Date.now() < backoffUntil) return;
+  polling = true;
+  try {
+    const p = await api('/me/player?additional_types=track');
+    U.player = p; U.playerAt = Date.now(); U.playerErr = null;
+    const cur = p && p.item;
+    const curId = cur ? cur.id : null;
+    if (curId !== lastTrackId) { if (lastTrackId !== null && S.pushed) changesSincePush++; lastTrackId = curId; }
+
+    if (S.pushed) {
+      // pushed item nie istnieje już w kolejce (np. usunięty) – zapomnij o nim
+      if (!S.queue.some(q => q.id === S.pushed.itemId)) { S.pushed = null; save(); }
+      else if (matchesPushed(cur)) markStarted(false);
+      else if (changesSincePush >= 4) markStarted(true); // zgubiony – nie blokuj kolejki
+    }
+    if (!S.pushed && p && cur && p.is_playing && S.queue.length) {
+      const remaining = cur.duration_ms - p.progress_ms;
+      if (remaining < PUSH_BEFORE_MS) {
+        const next = sortedQueue()[0];
+        await api('/me/player/queue?uri=' + encodeURIComponent(next.track.uri), { method: 'POST' });
+        setPushed(next);
+      }
+    }
+  } catch (e) {
+    U.playerErr = e.message;
+  } finally {
+    polling = false;
+  }
+  updateLive();
+}
+async function playItem(item, deviceId) {
+  await api('/me/player/play' + (deviceId ? '?device_id=' + encodeURIComponent(deviceId) : ''),
+    { method: 'PUT', body: JSON.stringify({ uris: [item.track.uri] }) });
+  setPushed(item);
+  setTimeout(poll, 1500);
+}
+async function startPlay() {
+  const next = sortedQueue()[0];
+  if (!next) return;
+  try { await playItem(next); }
+  catch (e) {
+    if (e.status === 404 || e.reason === 'NO_ACTIVE_DEVICE') {
+      try {
+        const d = await api('/me/player/devices');
+        const dev = d && d.devices && (d.devices.find(x => !x.is_restricted) || d.devices[0]);
+        if (!dev) { showToast('Otwórz Spotify na urządzeniu, które ma grać (laptop, telefon, głośnik), i spróbuj ponownie.', 'err', 7000); return; }
+        await playItem(next, dev.id);
+      } catch (e2) { showToast(e2.message, 'err', 6000); }
+    } else showToast(e.message, 'err', 6000);
+  }
+}
+async function loadDevices() {
+  try { const d = await api('/me/player/devices'); U.devices = (d && d.devices) || []; }
+  catch (e) { U.devices = []; showToast(e.message, 'err'); }
+  updateLive();
+}
+
+/* ================= Widoki ================= */
+function render() {
+  if (!A.clientId || !A.refresh || !S.settings.adminPin) { $app.innerHTML = viewSetup(); return; }
+  let h;
+  switch (U.view) {
+    case 'pick': h = viewPick(); break;
+    case 'new': h = viewNew(); break;
+    case 'pin': h = viewPin(); break;
+    case 'search': h = viewSearch(); break;
+    case 'admin': h = viewAdmin(); break;
+    default: U.view = 'home'; h = viewHome();
+  }
+  $app.innerHTML = h;
+  if (U.view === 'search') { const i = document.getElementById('q'); i.value = U.q; i.focus(); renderResults(); }
+  if (U.view === 'new') { const i = document.getElementById('newname'); if (i) i.focus(); }
+  updateLive();
+  armIdle();
+}
+function goHome() {
+  U.view = 'home'; U.personId = null; U.pinFor = null; U.pinBuf = ''; U.q = ''; U.results = [];
+  render();
+}
+
+function viewSetup() {
+  const needPin = !S.settings.adminPin;
+  return `<div class="setup">
+  <h1>Konfiguracja kolejki</h1>
+  <p class="muted">Robisz to raz, jako gospodarz. Potrzebne jest konto Spotify Premium.</p>
+  <ol class="steps">
+    <li>Wejdź na <b>developer.spotify.com/dashboard</b>, zaloguj się swoim kontem Spotify i kliknij <b>Create app</b>.</li>
+    <li>Nazwa i opis dowolne. W polu <b>Redirect URIs</b> wklej dokładnie ten adres i kliknij <b>Add</b>:
+      <div class="code">${esc(REDIRECT)}</div>
+      <button class="btn small" data-a="copy-redir">Kopiuj adres</button></li>
+    <li>Zaznacz <b>Web API</b>, zaakceptuj warunki i zapisz. Potem w <b>Settings</b> aplikacji skopiuj <b>Client ID</b> i wklej poniżej.</li>
+  </ol>
+  <label>Client ID
+    <input id="cid" class="txt" type="text" value="${esc(A.clientId || '')}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+  ${needPin ? `<label>PIN gospodarza (4–8 cyfr) — do panelu ustawień
+    <input id="apin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off"></label>` : ''}
+  <button class="big" data-a="login">Zaloguj przez Spotify</button>
+  ${U.setupErr ? `<p class="err">${esc(U.setupErr)}</p>` : ''}
+  </div>`;
+}
+
+function rulesText() {
+  const s = S.settings, p = [];
+  if (s.roundRobin) p.push('kolejka na zmianę');
+  if (s.maxPending > 0) p.push(`max ${s.maxPending} utw. w kolejce na osobę`);
+  if (s.cooldownMin > 0) p.push(`1 utwór na ${s.cooldownMin} min`);
+  if (s.maxDurationMin > 0) p.push(`utwory do ${s.maxDurationMin} min`);
+  if (s.blockExplicit) p.push('bez explicit');
+  return 'Zasady: ' + (p.join(' · ') || 'brak ograniczeń');
+}
+function viewHome() {
+  return `<header class="top"><h1>🎶 Kolejka muzyki</h1><button class="icon" data-a="admin" aria-label="Panel gospodarza">⚙︎</button></header>
+  <section id="now"></section>
+  <button class="big" data-a="start-add">＋ Dodaj utwór</button>
+  <p class="rules">${esc(rulesText())}</p>
+  <h2>Następne</h2>
+  <ol id="upnext" class="list"></ol>`;
+}
+function curProgress() {
+  const p = U.player;
+  if (!p || !p.item) return 0;
+  let pr = p.progress_ms || 0;
+  if (p.is_playing) pr += Date.now() - U.playerAt;
+  return Math.min(pr, p.item.duration_ms);
+}
+function nowHtml() {
+  const p = U.player;
+  if (U.playerErr) return `<div class="np empty"><div class="err">⚠️ ${esc(U.playerErr)}</div></div>`;
+  const startBtn = S.queue.length ? '<button class="btn primary" data-a="start-play">▶ Zacznij grać kolejkę</button>' : '';
+  if (!p || !p.item) return `<div class="np empty"><div>Nic teraz nie gra.</div>${startBtn || '<div class="muted">Dodaj utwór albo włącz muzykę w Spotify.</div>'}</div>`;
+  const t = p.item;
+  const by = S.nowBy && S.nowBy.trackId === t.id ? S.nowBy.name : null;
+  const pct = t.duration_ms ? (curProgress() / t.duration_ms * 100) : 0;
+  return `<div class="np"><img src="${esc(imgOf(t.album || t, 1))}" alt="">
+    <div class="np-info">
+      <div class="label">${p.is_playing ? 'Teraz gra' : 'Wstrzymane'}</div>
+      <div class="title">${esc(t.name)}</div>
+      <div class="artist">${esc(artists(t))}</div>
+      ${by ? `<div class="by">dodane przez <b>${esc(by)}</b></div>` : ''}
+      <div class="bar"><div id="prog" style="width:${pct.toFixed(1)}%"></div></div>
+      <div class="times"><span id="ptime">${fmtDur(curProgress())}</span><span>${fmtDur(t.duration_ms)}</span></div>
+    </div></div>
+    ${!p.is_playing && startBtn ? `<div style="text-align:center;margin-top:10px">${startBtn}</div>` : ''}`;
+}
+function upnextHtml() {
+  const q = sortedQueue();
+  if (!q.length) return '<li class="empty muted">Kolejka jest pusta — dodaj coś!</li>';
+  let eta = (U.player && U.player.item) ? Math.max(0, U.player.item.duration_ms - curProgress()) : 0;
+  return q.map((it, i) => {
+    const when = (S.pushed && S.pushed.itemId === it.id) || eta < 30000 ? 'zaraz' : 'za ~' + fmtLeft(eta);
+    eta += it.track.duration;
+    return `<li class="row ${i === 0 ? 'next' : ''}"><span class="pos">${i + 1}</span><img src="${esc(it.track.imgSmall)}" alt="">
+      <div class="meta"><div class="title">${esc(it.track.name)}</div><div class="artist">${esc(it.track.artist)}</div></div>
+      <div class="who"><b>${esc(personName(it))}</b><span class="muted">${when}</span></div></li>`;
+  }).join('');
+}
+
+function viewPick() {
+  const ppl = S.people.slice().sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+  return `<header class="top"><button class="back" data-a="home">← Wróć</button><h1>Kim jesteś?</h1></header>
+  <div class="grid">
+    ${ppl.map(p => { const c = canAdd(p); return `<button class="person ${c.ok ? '' : 'blocked'}" data-a="pick" data-id="${esc(p.id)}">
+      <span class="pname">${esc(p.name)}</span><span class="pstat">${c.ok ? 'może dodać' : esc(c.short)}</span></button>`; }).join('')}
+    ${S.settings.allowSelfRegister ? '<button class="person add" data-a="new">＋ Nie ma mnie na liście</button>' : ''}
+  </div>
+  ${!ppl.length && !S.settings.allowSelfRegister ? '<p class="muted">Gospodarz nie dodał jeszcze żadnych osób.</p>' : ''}`;
+}
+function viewNew() {
+  return `<header class="top"><button class="back" data-a="pick-back">← Wróć</button><h1>Jak masz na imię?</h1></header>
+  <input id="newname" type="text" maxlength="20" placeholder="Imię" autocomplete="off" autocorrect="off" enterkeyhint="next">
+  ${S.settings.requirePersonalPin ? `<label>Twój PIN (4 cyfry) — żeby nikt inny nie dodawał jako Ty
+    <input id="newpin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off"></label>` : ''}
+  <button class="big" data-a="create">Dalej</button>`;
+}
+function viewPin() {
+  const f = U.pinFor || {};
+  const p = f.id ? personById(f.id) : null;
+  const title = f.type === 'admin' ? 'PIN gospodarza' : f.type === 'set' ? `${p ? p.name : ''}, ustaw swój PIN (4 cyfry)` : `${p ? p.name : ''}, podaj swój PIN`;
+  const dots = U.pinBuf.length ? U.pinBuf.split('').map(() => '<span></span>').join('') : '<span class="hint">wpisz PIN</span>';
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'];
+  return `<header class="top"><button class="back" data-a="home">← Anuluj</button><h1>${esc(title)}</h1></header>
+  <div class="pinbox"><div class="dots">${dots}</div>
+  <div class="keys">${keys.map(k => `<button data-a="key" data-k="${k}" class="${k === 'ok' ? 'ok' : ''}">${k === 'del' ? '⌫' : k === 'ok' ? 'OK' : k}</button>`).join('')}</div></div>`;
+}
+function viewSearch() {
+  const p = personById(U.personId);
+  return `<header class="top"><button class="back" data-a="home">← Anuluj</button><h1>Cześć, ${esc(p ? p.name : '')}! Czego słuchamy?</h1></header>
+  <input id="q" type="search" placeholder="Szukaj utworu lub wykonawcy…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+  <ul id="results" class="list"></ul>`;
+}
+function renderResults() {
+  const el = document.getElementById('results');
+  if (!el) return;
+  if (U.searching && !U.results.length) { el.innerHTML = '<li class="empty muted">Szukam…</li>'; return; }
+  if (!U.results.length) { el.innerHTML = U.q.trim().length >= 2 ? '<li class="empty muted">Nic nie znaleziono.</li>' : ''; return; }
+  el.innerHTML = U.results.map((t, i) => {
+    const pr = trackProblem(t);
+    return `<li><button class="row ${pr ? 'disabled' : ''}" data-a="add" data-i="${i}">
+      <img src="${esc(imgOf(t.album, 2))}" alt="">
+      <div class="meta"><div class="title">${esc(t.name)}${t.explicit ? '<span class="tag">E</span>' : ''}</div>
+      <div class="artist">${esc(artists(t))} · ${fmtDur(t.duration_ms)}</div></div>
+      <div class="who">${pr ? `<span class="why">${esc(pr)}</span>` : '<b style="color:var(--accent2)">＋ Dodaj</b>'}</div>
+    </button></li>`;
+  }).join('');
+}
+let searchTimer, searchSeq = 0;
+async function doSearch() {
+  const q = U.q.trim();
+  if (q.length < 2) { U.results = []; U.searching = false; renderResults(); return; }
+  const seq = ++searchSeq;
+  U.searching = true; renderResults();
+  try {
+    const j = await api('/search?' + new URLSearchParams({ q, type: 'track', limit: '10', market: 'from_token' }));
+    if (seq !== searchSeq) return;
+    U.results = (j && j.tracks && j.tracks.items || []).filter(Boolean);
+  } catch (e) {
+    if (seq !== searchSeq) return;
+    U.results = []; showToast(e.message, 'err');
+  }
+  U.searching = false; renderResults();
+}
+
+function viewAdmin() {
+  return `<header class="top"><button class="back" data-a="home">← Zamknij panel</button><h1>Panel gospodarza</h1></header>
+  <section class="card"><h2>Odtwarzanie</h2><div id="adm-play"></div></section>
+  <section class="card"><h2>Kolejka (${S.queue.length})</h2>${admQueueHtml()}</section>
+  <section class="card"><h2>Osoby (${S.people.length})</h2>${admPeopleHtml()}</section>
+  <section class="card"><h2>Zasady</h2>${admSettingsHtml()}</section>
+  <section class="card"><h2>Konto i dane</h2>
+    <p class="muted">Client ID: <span style="font-family:ui-monospace,Menlo,monospace">${esc(A.clientId || '')}</span></p>
+    <div class="btns">
+      <button class="btn" data-a="change-pin">Zmień PIN gospodarza</button>
+      <button class="btn" data-a="clear-history">Wyczyść historię</button>
+      <button class="btn danger" data-a="logout">Wyloguj ze Spotify</button>
+      <button class="btn danger" data-a="wipe">Usuń wszystkie dane</button>
+    </div></section>`;
+}
+function admPlayHtml() {
+  const p = U.player;
+  const status = U.playerErr ? `<p class="err">⚠️ ${esc(U.playerErr)}</p>` :
+    p && p.item ? `<p>${p.is_playing ? '▶' : '⏸'} <b>${esc(p.item.name)}</b> — ${esc(artists(p.item))}<br><span class="muted">Urządzenie: ${esc(p.device ? p.device.name : '?')}</span></p>` :
+    '<p class="muted">Nic nie gra.</p>';
+  const devs = U.devices == null ? '' : U.devices.length ?
+    U.devices.map(d => `<button class="btn small ${d.is_active ? 'primary' : ''}" data-a="device" data-id="${esc(d.id)}">${d.is_active ? '🔊 ' : ''}${esc(d.name)}</button>`).join('') :
+    '<span class="muted">Brak urządzeń — otwórz Spotify na laptopie / telefonie / głośniku.</span>';
+  return `${status}
+  <div class="btns">
+    ${p && p.is_playing ? '<button class="btn" data-a="pause">⏸ Pauza</button>' : '<button class="btn" data-a="resume">▶ Graj</button>'}
+    <button class="btn" data-a="skip">⏭ Pomiń utwór</button>
+    ${S.queue.length ? '<button class="btn" data-a="start-play">▶ Graj od razu pierwszy z kolejki</button>' : ''}
+  </div>
+  <p class="muted" style="margin:16px 0 6px">Gdzie gra muzyka:</p>
+  <div class="btns" style="margin-top:0">${devs}<button class="btn small" data-a="devices">↻ Odśwież</button></div>`;
+}
+function admQueueHtml() {
+  const q = sortedQueue();
+  if (!q.length) return '<p class="muted">Pusta.</p>';
+  return '<ul class="list">' + q.map((it, i) => {
+    const locked = S.pushed && S.pushed.itemId === it.id;
+    return `<li class="row"><span class="pos">${i + 1}</span>
+      <div class="meta"><div class="title">${esc(it.track.name)}</div><div class="artist">${esc(it.track.artist)} · ${esc(personName(it))}</div></div>
+      ${locked ? '<span class="muted">już w Spotify</span>' : `<button class="btn small danger" data-a="rm" data-id="${esc(it.id)}">✕ Usuń</button>`}</li>`;
+  }).join('') + '</ul><div class="btns"><button class="btn danger" data-a="clearq">Wyczyść kolejkę</button></div>';
+}
+function admPeopleHtml() {
+  const ppl = S.people.slice().sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+  return (ppl.length ? '<ul class="list">' + ppl.map(p => {
+    const c = canAdd(p);
+    return `<li class="row"><div class="meta"><div class="title">${esc(p.name)}</div>
+      <div class="artist">${c.ok ? 'może dodać' : esc(c.short)}${p.pin ? ' · ma PIN' : ''}</div></div>
+      <button class="btn small" data-a="reset-person" data-id="${esc(p.id)}">Zeruj limit</button>
+      ${p.pin ? `<button class="btn small" data-a="reset-pin" data-id="${esc(p.id)}">Usuń PIN</button>` : ''}
+      <button class="btn small danger" data-a="del-person" data-id="${esc(p.id)}">Usuń</button></li>`;
+  }).join('') + '</ul>' : '<p class="muted">Brak osób.</p>') +
+  `<div class="inline"><input id="addp" class="txt" type="text" maxlength="20" placeholder="Dodaj imię…" autocomplete="off">
+   <button class="btn primary" data-a="add-person">Dodaj</button></div>`;
+}
+function admSettingsHtml() {
+  const s = S.settings;
+  const num = (k, label, hint) => `<div class="setrow"><div>${label}<small>${hint}</small></div>
+    <input type="number" min="0" inputmode="numeric" data-set="${k}" value="${esc(s[k])}"></div>`;
+  const chk = (k, label, hint) => `<div class="setrow"><div>${label}<small>${hint}</small></div>
+    <input type="checkbox" data-set="${k}" ${s[k] ? 'checked' : ''}></div>`;
+  return chk('roundRobin', 'Kolejka na zmianę', 'Utwory różnych osób są przeplatane, nikt nie gra dwóch pod rząd, gdy czekają inni.') +
+    num('cooldownMin', 'Cooldown (minuty)', 'Ile minut musi minąć między dodaniami jednej osoby. 0 = wyłączone.') +
+    num('maxPending', 'Max utworów w kolejce na osobę', 'Ile utworów jednej osoby może naraz czekać. 0 = bez limitu.') +
+    num('maxDurationMin', 'Max długość utworu (minuty)', '0 = bez limitu.') +
+    num('noRepeatCount', 'Bez powtórek', 'Nie można dodać utworu, który był wśród ostatnich N zagranych z kolejki.') +
+    chk('blockExplicit', 'Blokuj explicit', 'Ukrywa możliwość dodania utworów oznaczonych jako explicit.') +
+    chk('allowSelfRegister', 'Goście mogą sami się dopisać', 'Wyłącz, jeśli chcesz sam(a) dodać listę imion.') +
+    chk('requirePersonalPin', 'Osobisty PIN gości', 'Każdy ustawia 4-cyfrowy PIN przy pierwszym użyciu, żeby nikt nie dodawał w jego imieniu.');
+}
+
+function updateLive() {
+  const now = document.getElementById('now'); if (now) now.innerHTML = nowHtml();
+  const up = document.getElementById('upnext'); if (up) up.innerHTML = upnextHtml();
+  const ap = document.getElementById('adm-play'); if (ap) ap.innerHTML = admPlayHtml();
+}
+function tick() {
+  const p = U.player;
+  if (!p || !p.item) return;
+  const pr = curProgress();
+  const bar = document.getElementById('prog'); if (bar) bar.style.width = (pr / p.item.duration_ms * 100).toFixed(1) + '%';
+  const tm = document.getElementById('ptime'); if (tm) tm.textContent = fmtDur(pr);
+}
+
+/* ================= Akcje ================= */
+function pinKey(k) {
+  if (k === 'del') { U.pinBuf = U.pinBuf.slice(0, -1); render(); return; }
+  if (k !== 'ok') { if (U.pinBuf.length < 8) U.pinBuf += k; render(); return; }
+  const f = U.pinFor || {};
+  if (f.type === 'set') {
+    if (!/^\d{4}$/.test(U.pinBuf)) { showToast('PIN musi mieć 4 cyfry', 'err'); U.pinBuf = ''; render(); return; }
+    const p = personById(f.id); if (p) { p.pin = U.pinBuf; save(); }
+    enterSearch(f.id); return;
+  }
+  if (Date.now() < U.pinLockUntil) { showToast('Za dużo błędnych prób — poczekaj chwilę', 'err'); U.pinBuf = ''; render(); return; }
+  const target = f.type === 'admin' ? S.settings.adminPin : (personById(f.id) || {}).pin;
+  if (target && U.pinBuf === target) {
+    U.pinFails = 0; U.pinBuf = '';
+    if (f.type === 'admin') { U.view = 'admin'; render(); loadDevices(); }
+    else enterSearch(f.id);
+  } else {
+    U.pinBuf = ''; U.pinFails++;
+    if (U.pinFails >= 3) { U.pinFails = 0; U.pinLockUntil = Date.now() + 30000; showToast('3 błędne próby — blokada na 30 s', 'err'); }
+    else showToast('Zły PIN', 'err');
+    render();
+  }
+}
+function enterSearch(id) { U.personId = id; U.pinFor = null; U.q = ''; U.results = []; U.view = 'search'; render(); }
+function pickPerson(id) {
+  const p = personById(id); if (!p) return;
+  const c = canAdd(p);
+  if (!c.ok) { showToast(c.why, 'err', 4500); return; }
+  if (S.settings.requirePersonalPin) {
+    U.pinFor = { type: p.pin ? 'person' : 'set', id: p.id }; U.pinBuf = ''; U.view = 'pin'; render();
+  } else enterSearch(p.id);
+}
+function cleanName(v) { return (v || '').trim().replace(/\s+/g, ' ').slice(0, 20); }
+function createPerson() {
+  const name = cleanName(document.getElementById('newname').value);
+  const pinEl = document.getElementById('newpin');
+  const pin = pinEl ? pinEl.value.trim() : '';
+  if (!name) { showToast('Wpisz imię', 'err'); return; }
+  if (S.people.some(p => p.name.toLowerCase() === name.toLowerCase())) { showToast('To imię już jest na liście — wybierz je albo dopisz np. inicjał nazwiska', 'err', 5000); return; }
+  if (S.settings.requirePersonalPin && !/^\d{4}$/.test(pin)) { showToast('PIN musi mieć 4 cyfry', 'err'); return; }
+  const p = { id: uid(), name, pin: S.settings.requirePersonalPin ? pin : '', lastAddAt: 0, lastRound: -1 };
+  S.people.push(p); save();
+  enterSearch(p.id);
+}
+function addResult(i) {
+  const t = U.results[i], p = personById(U.personId);
+  if (!t || !p) { goHome(); return; }
+  const c = canAdd(p); if (!c.ok) { showToast(c.why, 'err', 4500); return; }
+  const pr = trackProblem(t); if (pr) { showToast('Nie można dodać: ' + pr, 'err'); return; }
+  addToQueue(p, t);
+  const pos = sortedQueue().findIndex(q => q.track.id === t.id) + 1;
+  showToast(`Dodano „${t.name}” — ${pos}. w kolejce`, 'ok', 4500);
+  goHome();
+  poll();
+}
+async function playerCmd(path, method, body) {
+  try { await api(path, { method, body: body ? JSON.stringify(body) : undefined }); }
+  catch (e) { showToast(e.message, 'err', 5000); }
+  setTimeout(poll, 800);
+}
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a]');
+  if (!el || el.disabled) return;
+  const a = el.dataset.a, id = el.dataset.id;
+  const admin = U.view === 'admin';
+  switch (a) {
+    case 'home': goHome(); break;
+    case 'start-add': U.view = 'pick'; render(); break;
+    case 'pick': pickPerson(id); break;
+    case 'pick-back': U.view = 'pick'; render(); break;
+    case 'new': U.view = 'new'; render(); break;
+    case 'create': createPerson(); break;
+    case 'admin': U.pinFor = { type: 'admin' }; U.pinBuf = ''; U.view = 'pin'; render(); break;
+    case 'key': pinKey(el.dataset.k); break;
+    case 'add': addResult(+el.dataset.i); break;
+    case 'start-play': startPlay(); break;
+    case 'copy-redir':
+      (navigator.clipboard ? navigator.clipboard.writeText(REDIRECT) : Promise.reject())
+        .then(() => showToast('Skopiowano'), () => showToast('Zaznacz i skopiuj adres ręcznie', 'err'));
+      break;
+    case 'login': {
+      const cid = (document.getElementById('cid').value || '').trim();
+      const pinEl = document.getElementById('apin');
+      if (!/^[0-9a-f]{32}$/i.test(cid)) { U.setupErr = 'Client ID powinien mieć 32 znaki (cyfry i litery a–f).'; render(); return; }
+      if (pinEl && !/^\d{4,8}$/.test(pinEl.value)) { U.setupErr = 'PIN gospodarza musi mieć 4–8 cyfr.'; render(); return; }
+      A.clientId = cid; saveAuth();
+      if (pinEl) { S.settings.adminPin = pinEl.value; save(); }
+      login();
+      break;
+    }
+  }
+  if (!admin) return;
+  switch (a) {
+    case 'pause': playerCmd('/me/player/pause', 'PUT'); break;
+    case 'resume': playerCmd('/me/player/play', 'PUT'); break;
+    case 'skip': playerCmd('/me/player/next', 'POST'); break;
+    case 'devices': loadDevices(); break;
+    case 'device': playerCmd('/me/player', 'PUT', { device_ids: [id], play: true }).then(loadDevices); break;
+    case 'rm': S.queue = S.queue.filter(q => q.id !== id); save(); render(); break;
+    case 'clearq':
+      if (confirm('Usunąć wszystkie utwory z kolejki?')) {
+        S.queue = S.queue.filter(q => S.pushed && q.id === S.pushed.itemId); save(); render();
+      }
+      break;
+    case 'reset-person': { const p = personById(id); if (p) { p.lastAddAt = 0; save(); render(); } break; }
+    case 'reset-pin': { const p = personById(id); if (p) { p.pin = ''; save(); render(); } break; }
+    case 'del-person': {
+      const p = personById(id);
+      if (p && confirm(`Usunąć ${p.name} z listy? (Jego/jej utwory zostaną w kolejce.)`)) { S.people = S.people.filter(x => x.id !== id); save(); render(); }
+      break;
+    }
+    case 'add-person': {
+      const name = cleanName(document.getElementById('addp').value);
+      if (!name) return;
+      if (S.people.some(p => p.name.toLowerCase() === name.toLowerCase())) { showToast('Taka osoba już jest', 'err'); return; }
+      S.people.push({ id: uid(), name, pin: '', lastAddAt: 0, lastRound: -1 }); save(); render();
+      break;
+    }
+    case 'change-pin': {
+      const v = prompt('Nowy PIN gospodarza (4–8 cyfr):');
+      if (v == null) return;
+      if (!/^\d{4,8}$/.test(v)) { showToast('PIN musi mieć 4–8 cyfr', 'err'); return; }
+      S.settings.adminPin = v; save(); showToast('PIN zmieniony');
+      break;
+    }
+    case 'clear-history': if (confirm('Wyczyścić historię zagranych utworów?')) { S.history = []; save(); showToast('Wyczyszczono'); } break;
+    case 'logout':
+      if (confirm('Wylogować ze Spotify? Kolejka i osoby zostaną zapisane.')) { A.access = null; A.refresh = null; saveAuth(); goHome(); }
+      break;
+    case 'wipe':
+      if (confirm('Usunąć WSZYSTKIE dane (osoby, kolejkę, ustawienia, logowanie)?')) {
+        [LS_STATE, LS_AUTH, LS_VERIFIER].forEach(k => localStorage.removeItem(k)); location.reload();
+      }
+      break;
+  }
+});
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (!el.dataset || !el.dataset.set || U.view !== 'admin') return;
+  const k = el.dataset.set;
+  S.settings[k] = el.type === 'checkbox' ? el.checked : Math.max(0, parseInt(el.value, 10) || 0);
+  save(); showToast('Zapisano');
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'q') { U.q = e.target.value; clearTimeout(searchTimer); searchTimer = setTimeout(doSearch, 350); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  if (e.target.id === 'q') { e.target.blur(); clearTimeout(searchTimer); doSearch(); }
+  if (e.target.id === 'newname' || e.target.id === 'newpin') createPerson();
+  if (e.target.id === 'addp') { const b = document.querySelector('[data-a="add-person"]'); if (b) b.click(); }
+});
+
+/* Powrót do ekranu głównego po bezczynności – następna osoba musi wybrać swoje imię */
+let idleTimer;
+function armIdle() {
+  clearTimeout(idleTimer);
+  if (U.view === 'home') return;
+  idleTimer = setTimeout(goHome, U.view === 'admin' ? 180000 : 60000);
+}
+document.addEventListener('pointerdown', armIdle, true);
+document.addEventListener('input', armIdle, true);
+
+/* ================= Start ================= */
+(async () => {
+  try { await handleRedirect(); }
+  catch (e) { U.setupErr = 'Logowanie nie powiodło się: ' + e.message; }
+  render();
+  poll();
+  setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);
+  setInterval(tick, 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+})();
+</script>
+</body>
+</html>

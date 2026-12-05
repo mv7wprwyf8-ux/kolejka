@@ -132,6 +132,7 @@ const DEFAULT_SETTINGS = {
   blockExplicit: false,
   noRepeatCount: 30,       // nie pozwalaj powtórzyć utworu z ostatnich N zagranych
   allowSelfRegister: true, // goście mogą sami dopisać swoje imię
+  approveNewPeople: true,  // nowe imię wymaga PIN-u gospodarza
   requirePersonalPin: false,
   adminPin: ''
 };
@@ -386,7 +387,7 @@ function render() {
   armIdle();
 }
 function goHome() {
-  U.view = 'home'; U.personId = null; U.pinFor = null; U.pinBuf = ''; U.q = ''; U.results = [];
+  U.view = 'home'; U.personId = null; U.pinFor = null; U.pendingPerson = null; U.pinBuf = ''; U.q = ''; U.results = [];
   render();
 }
 
@@ -473,7 +474,7 @@ function viewPick() {
   <div class="grid">
     ${ppl.map(p => { const c = canAdd(p); return `<button class="person ${c.ok ? '' : 'blocked'}" data-a="pick" data-id="${esc(p.id)}">
       <span class="pname">${esc(p.name)}</span><span class="pstat">${c.ok ? 'może dodać' : esc(c.short)}</span></button>`; }).join('')}
-    ${S.settings.allowSelfRegister ? '<button class="person add" data-a="new">＋ Nie ma mnie na liście</button>' : ''}
+    ${S.settings.allowSelfRegister ? `<button class="person add" data-a="new">＋ Nie ma mnie na liście${S.settings.approveNewPeople ? '<br><small style="font-weight:400;font-size:14px;color:var(--muted)">potrzebna zgoda gospodarza</small>' : ''}</button>` : ''}
   </div>
   ${!ppl.length && !S.settings.allowSelfRegister ? '<p class="muted">Gospodarz nie dodał jeszcze żadnych osób.</p>' : ''}`;
 }
@@ -487,7 +488,7 @@ function viewNew() {
 function viewPin() {
   const f = U.pinFor || {};
   const p = f.id ? personById(f.id) : null;
-  const title = f.type === 'admin' ? 'PIN gospodarza' : f.type === 'set' ? `${p ? p.name : ''}, ustaw swój PIN (4 cyfry)` : `${p ? p.name : ''}, podaj swój PIN`;
+  const title = f.type === 'admin' ? 'PIN gospodarza' : f.type === 'approve' ? `Gospodarz: zatwierdź nową osobę „${U.pendingPerson ? U.pendingPerson.name : ''}”` : f.type === 'set' ? `${p ? p.name : ''}, ustaw swój PIN (4 cyfry)` : `${p ? p.name : ''}, podaj swój PIN`;
   const dots = U.pinBuf.length ? U.pinBuf.split('').map(() => '<span></span>').join('') : '<span class="hint">wpisz PIN</span>';
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'];
   return `<header class="top"><button class="back" data-a="home">← Anuluj</button><h1>${esc(title)}</h1></header>
@@ -608,6 +609,7 @@ function admSettingsHtml() {
     num('noRepeatCount', 'Bez powtórek', 'Nie można dodać utworu, który był wśród ostatnich N zagranych z kolejki.') +
     chk('blockExplicit', 'Blokuj explicit', 'Ukrywa możliwość dodania utworów oznaczonych jako explicit.') +
     chk('allowSelfRegister', 'Goście mogą sami się dopisać', 'Wyłącz, jeśli chcesz sam(a) dodać listę imion.') +
+    chk('approveNewPeople', 'Nowe osoby zatwierdza gospodarz', 'Dopisanie nowego imienia wymaga PIN-u gospodarza — chroni przed fałszywymi imionami.') +
     chk('requirePersonalPin', 'Osobisty PIN gości', 'Każdy ustawia 4-cyfrowy PIN przy pierwszym użyciu, żeby nikt nie dodawał w jego imieniu.');
 }
 
@@ -635,10 +637,15 @@ function pinKey(k) {
     enterSearch(f.id); return;
   }
   if (Date.now() < U.pinLockUntil) { showToast('Za dużo błędnych prób — poczekaj chwilę', 'err'); U.pinBuf = ''; render(); return; }
-  const target = f.type === 'admin' ? S.settings.adminPin : (personById(f.id) || {}).pin;
+  const target = (f.type === 'admin' || f.type === 'approve') ? S.settings.adminPin : (personById(f.id) || {}).pin;
   if (target && U.pinBuf === target) {
     U.pinFails = 0; U.pinBuf = '';
     if (f.type === 'admin') { U.view = 'admin'; render(); loadDevices(); }
+    else if (f.type === 'approve') {
+      const np = U.pendingPerson; U.pendingPerson = null;
+      if (!np) { goHome(); return; }
+      S.people.push(np); save(); showToast(`Dodano osobę: ${np.name}`); enterSearch(np.id);
+    }
     else enterSearch(f.id);
   } else {
     U.pinBuf = ''; U.pinFails++;
@@ -665,6 +672,9 @@ function createPerson() {
   if (S.people.some(p => p.name.toLowerCase() === name.toLowerCase())) { showToast('To imię już jest na liście — wybierz je albo dopisz np. inicjał nazwiska', 'err', 5000); return; }
   if (S.settings.requirePersonalPin && !/^\d{4}$/.test(pin)) { showToast('PIN musi mieć 4 cyfry', 'err'); return; }
   const p = { id: uid(), name, pin: S.settings.requirePersonalPin ? pin : '', lastAddAt: 0, lastRound: -1 };
+  if (S.settings.approveNewPeople) {
+    U.pendingPerson = p; U.pinFor = { type: 'approve' }; U.pinBuf = ''; U.view = 'pin'; render(); return;
+  }
   S.people.push(p); save();
   enterSearch(p.id);
 }

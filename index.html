@@ -133,6 +133,7 @@ const DEFAULT_SETTINGS = {
   noRepeatCount: 30,       // nie pozwalaj powtórzyć utworu z ostatnich N zagranych
   allowSelfRegister: true, // goście mogą sami dopisać swoje imię
   approveNewPeople: true,  // nowe imię wymaga PIN-u gospodarza
+  fallbackPlaylist: '',    // link do playlisty tła (gdy kolejka gości pusta)
   requirePersonalPin: true,
   adminPin: ''
 };
@@ -321,6 +322,7 @@ async function poll() {
     const cur = p && p.item;
     const curId = cur ? cur.id : null;
     if (curId !== lastTrackId) { if (lastTrackId !== null && S.pushed) changesSincePush++; lastTrackId = curId; }
+    if (cur && S.fbPending && cur.id === S.fbPending) { S.nowBy = { trackId: cur.id, bg: true }; S.fbPending = null; save(); }
 
     if (S.pushed) {
       // pushed item nie istnieje już w kolejce (np. usunięty) – zapomnij o nim
@@ -336,6 +338,16 @@ async function poll() {
         setPushed(next);
       }
     }
+    // kolejka gości pusta -> losowy utwór z playlisty tła (raz na każdy kończący się utwór)
+    if (!S.pushed && p && cur && p.is_playing && !S.queue.length && fbPlaylistId() && S.fbFor !== cur.id &&
+        cur.duration_ms - p.progress_ms < PUSH_BEFORE_MS) {
+      const fb = await loadFallback();
+      const t = fb && pickFallback();
+      if (t) {
+        await api('/me/player/queue?uri=' + encodeURIComponent(t.uri), { method: 'POST' });
+        S.fbFor = cur.id; noteFallback(t);
+      }
+    }
   } catch (e) {
     U.playerErr = e.message;
   } finally {
@@ -343,15 +355,23 @@ async function poll() {
   }
   updateLive();
 }
-async function playItem(item, deviceId) {
-  await api('/me/player/play' + (deviceId ? '?device_id=' + encodeURIComponent(deviceId) : ''),
-    { method: 'PUT', body: JSON.stringify({ uris: [item.track.uri] }) });
-  setPushed(item);
-  setTimeout(poll, 1500);
-}
 async function startPlay() {
-  const next = sortedQueue()[0];
-  if (!next) return;
+  const item = sortedQueue()[0];
+  let fbT = null;
+  if (!item) {
+    if (!fbPlaylistId()) return;
+    const fb = await loadFallback();
+    fbT = fb && pickFallback();
+    if (!fbT) { showToast(U.fbErr || 'Playlista tła jest pusta', 'err', 6000); return; }
+  }
+  const uri = item ? item.track.uri : fbT.uri;
+  const playItem = async (_, deviceId) => {
+    await api('/me/player/play' + (deviceId ? '?device_id=' + encodeURIComponent(deviceId) : ''),
+      { method: 'PUT', body: JSON.stringify({ uris: [uri] }) });
+    if (item) setPushed(item); else noteFallback(fbT);
+    setTimeout(poll, 1500);
+  };
+  const next = item;
   try { await playItem(next); }
   catch (e) {
     if (e.status === 404 || e.reason === 'NO_ACTIVE_DEVICE') {
@@ -364,6 +384,62 @@ async function startPlay() {
     } else showToast(e.message, 'err', 6000);
   }
 }
+function fbPlaylistId() {
+  const m = (S.settings.fallbackPlaylist || '').match(/playlist[\/:]([A-Za-z0-9]{22})/);
+  return m ? m[1] : null;
+}
+function loadFallback(force) {
+  const id = fbPlaylistId();
+  if (!id) { U.fb = null; U.fbErr = S.settings.fallbackPlaylist ? 'To nie wygląda na link do playlisty Spotify' : null; updateFbStatus(); return Promise.resolve(null); }
+  if (!force && U.fb && U.fb.id === id && Date.now() - U.fb.at < 30 * 60000) return Promise.resolve(U.fb);
+  if (U.fbLoading) return U.fbLoading;
+  U.fbLoading = (async () => {
+    const tracks = [];
+    try {
+      let url = '/playlists/' + id + '/items?limit=50', triedOld = false;
+      for (let page = 0; url && page < 10; page++) {
+        let j;
+        try { j = await api(url); }
+        catch (e) {
+          if (page || triedOld || (e.status !== 404 && e.status !== 400)) throw e;
+          triedOld = true; url = '/playlists/' + id + '/tracks?limit=50'; j = await api(url); // starsza nazwa endpointu
+        }
+        ((j && j.items) || []).forEach(it => { const t = it && (it.item || it.track); if (t && t.type === 'track' && !t.is_local && t.uri) tracks.push(slim(t)); });
+        url = j && j.next ? j.next.replace('https://api.spotify.com/v1', '') : null;
+      }
+      if (!tracks.length) throw new Error('playlista jest pusta albo niedostępna');
+      U.fb = { id, tracks, at: Date.now() }; U.fbErr = null;
+    } catch (e) {
+      U.fb = null;
+      U.fbErr = 'Nie udało się wczytać playlisty: ' + e.message + (e.status ? ' (kod ' + e.status + ')' : '');
+    } finally { U.fbLoading = null; }
+    updateFbStatus();
+    return U.fb;
+  })();
+  return U.fbLoading;
+}
+function pickFallback() {
+  const fb = U.fb; if (!fb) return null;
+  const curId = U.player && U.player.item && U.player.item.id;
+  const recent = new Set((S.fbRecent || []).concat(S.history.slice(0, 30).map(h => h.track.id)));
+  let pool = fb.tracks.filter(t => !recent.has(t.id) && t.id !== curId);
+  if (!pool.length) pool = fb.tracks.filter(t => t.id !== curId);
+  if (!pool.length) pool = fb.tracks;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+function noteFallback(t) {
+  const keep = Math.floor(((U.fb && U.fb.tracks.length) || 0) * 0.7);
+  S.fbRecent = [t.id].concat((S.fbRecent || []).filter(x => x !== t.id)).slice(0, keep);
+  S.fbPending = t.id;
+  save();
+}
+function fbStatusHtml() {
+  if (U.fbErr) return `<span class="err">⚠️ ${esc(U.fbErr)}</span>`;
+  if (U.fbLoading) return '<span class="muted">Wczytuję playlistę…</span>';
+  if (U.fb) return `<span style="color:var(--ok)">✓ Wczytano ${U.fb.tracks.length} utworów</span>`;
+  return '<span class="muted">Brak — po końcu kolejki o muzyce decyduje Spotify (Autoodtwarzanie).</span>';
+}
+function updateFbStatus() { const el = document.getElementById('fb-status'); if (el) el.innerHTML = fbStatusHtml(); }
 async function loadDevices() {
   try { const d = await api('/me/player/devices'); U.devices = (d && d.devices) || []; }
   catch (e) { U.devices = []; showToast(e.message, 'err'); }
@@ -441,17 +517,19 @@ function curProgress() {
 function nowHtml() {
   const p = U.player;
   if (U.playerErr) return `<div class="np empty"><div class="err">⚠️ ${esc(U.playerErr)}</div></div>`;
-  const startBtn = S.queue.length ? '<button class="btn primary" data-a="start-play">▶ Zacznij grać kolejkę</button>' : '';
+  const startBtn = S.queue.length ? '<button class="btn primary" data-a="start-play">▶ Zacznij grać kolejkę</button>' :
+    fbPlaylistId() ? '<button class="btn primary" data-a="start-play">▶ Graj playlistę tła</button>' : '';
   if (!p || !p.item) return `<div class="np empty"><div>Nic teraz nie gra.</div>${startBtn || '<div class="muted">Dodaj utwór albo włącz muzykę w Spotify.</div>'}</div>`;
   const t = p.item;
-  const by = S.nowBy && S.nowBy.trackId === t.id ? S.nowBy.name : null;
+  const nb = S.nowBy && S.nowBy.trackId === t.id ? S.nowBy : null;
+  const by = nb && !nb.bg ? nb.name : null;
   const pct = t.duration_ms ? (curProgress() / t.duration_ms * 100) : 0;
   return `<div class="np"><img src="${esc(imgOf(t.album || t, 1))}" alt="">
     <div class="np-info">
       <div class="label">${p.is_playing ? 'Teraz gra' : 'Wstrzymane'}</div>
       <div class="title">${esc(t.name)}</div>
       <div class="artist">${esc(artists(t))}</div>
-      ${by ? `<div class="by">dodane przez <b>${esc(by)}</b></div>` : ''}
+      ${by ? `<div class="by">dodane przez <b>${esc(by)}</b></div>` : nb && nb.bg ? '<div class="by muted">🎲 z playlisty tła</div>' : ''}
       <div class="bar"><div id="prog" style="width:${pct.toFixed(1)}%"></div></div>
       <div class="times"><span id="ptime">${fmtDur(curProgress())}</span><span>${fmtDur(t.duration_ms)}</span></div>
     </div></div>
@@ -570,7 +648,7 @@ function admPlayHtml() {
   <div class="btns">
     ${p && p.is_playing ? '<button class="btn" data-a="pause">⏸ Pauza</button>' : '<button class="btn" data-a="resume">▶ Graj</button>'}
     <button class="btn" data-a="skip">⏭ Pomiń utwór</button>
-    ${S.queue.length ? '<button class="btn" data-a="start-play">▶ Graj od razu pierwszy z kolejki</button>' : ''}
+    ${S.queue.length ? '<button class="btn" data-a="start-play">▶ Graj od razu pierwszy z kolejki</button>' : fbPlaylistId() ? '<button class="btn" data-a="start-play">▶ Graj playlistę tła</button>' : ''}
   </div>
   <p class="muted" style="margin:16px 0 6px">Gdzie gra muzyka:</p>
   <div class="btns" style="margin-top:0">${devs}<button class="btn small" data-a="devices">↻ Odśwież</button></div>`;
@@ -604,7 +682,10 @@ function admSettingsHtml() {
     <input type="number" min="0" inputmode="numeric" data-set="${k}" value="${esc(s[k])}"></div>`;
   const chk = (k, label, hint) => `<div class="setrow"><div>${label}<small>${hint}</small></div>
     <input type="checkbox" data-set="${k}" ${s[k] ? 'checked' : ''}></div>`;
-  return chk('roundRobin', 'Kolejka na zmianę', 'Utwory różnych osób są przeplatane, nikt nie gra dwóch pod rząd, gdy czekają inni.') +
+  const fbRow = `<div class="setrow" style="display:block"><div>Playlista tła<small>Gdy kolejka gości jest pusta, grają losowe utwory z tej playlisty. W Spotify: ⋯ → Udostępnij → Kopiuj link do playlisty. Najpewniej działa Twoja własna playlista. Puste = po końcu kolejki decyduje Spotify (Autoodtwarzanie).</small></div>
+    <input type="text" class="txt" style="font-size:16px;padding:10px 12px;margin-top:8px" data-set="fallbackPlaylist" value="${esc(s.fallbackPlaylist)}" placeholder="https://open.spotify.com/playlist/…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <div id="fb-status" style="margin-top:6px;font-size:15px">${fbStatusHtml()}</div></div>`;
+  return fbRow + chk('roundRobin', 'Kolejka na zmianę', 'Utwory różnych osób są przeplatane, nikt nie gra dwóch pod rząd, gdy czekają inni.') +
     num('cooldownMin', 'Cooldown (minuty)', 'Ile minut musi minąć między dodaniami jednej osoby. 0 = wyłączone.') +
     num('maxPending', 'Max utworów w kolejce na osobę', 'Ile utworów jednej osoby może naraz czekać. 0 = bez limitu.') +
     num('maxDurationMin', 'Max długość utworu (minuty)', '0 = bez limitu.') +
@@ -642,7 +723,7 @@ function pinKey(k) {
   const target = (f.type === 'admin' || f.type === 'approve') ? S.settings.adminPin : (personById(f.id) || {}).pin;
   if (target && U.pinBuf === target) {
     U.pinFails = 0; U.pinBuf = '';
-    if (f.type === 'admin') { U.view = 'admin'; render(); loadDevices(); }
+    if (f.type === 'admin') { U.view = 'admin'; render(); loadDevices(); if (fbPlaylistId()) loadFallback(); }
     else if (f.type === 'approve') {
       const np = U.pendingPerson; U.pendingPerson = null;
       if (!np) { goHome(); return; }
@@ -777,8 +858,9 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (!el.dataset || !el.dataset.set || U.view !== 'admin') return;
   const k = el.dataset.set;
-  S.settings[k] = el.type === 'checkbox' ? el.checked : Math.max(0, parseInt(el.value, 10) || 0);
+  S.settings[k] = el.type === 'checkbox' ? el.checked : el.type === 'text' ? el.value.trim() : Math.max(0, parseInt(el.value, 10) || 0);
   save(); showToast('Zapisano');
+  if (k === 'fallbackPlaylist') { U.fb = null; S.fbRecent = []; save(); loadFallback(true); }
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'q') { U.q = e.target.value; clearTimeout(searchTimer); searchTimer = setTimeout(doSearch, 350); }
@@ -806,6 +888,7 @@ document.addEventListener('input', armIdle, true);
   catch (e) { U.setupErr = 'Logowanie nie powiodło się: ' + e.message; }
   render();
   poll();
+  if (A.refresh && fbPlaylistId()) loadFallback();
   setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);
   setInterval(tick, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });

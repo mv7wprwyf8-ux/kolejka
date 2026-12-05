@@ -75,6 +75,7 @@
     background:var(--card);color:var(--text);outline:none;-webkit-appearance:none}
   input:focus{border-color:var(--accent)}
   #results{margin-top:14px}
+  .secret{-webkit-text-security:disc;text-security:disc;letter-spacing:.2em}
 
   .pinbox{max-width:360px;margin:30px auto;text-align:center}
   .pinhint{text-align:center;font-size:20px;color:var(--muted);margin:0 auto;max-width:600px}
@@ -485,7 +486,7 @@ function viewSetup() {
   <label>Client ID
     <input id="cid" class="txt" type="text" value="${esc(A.clientId || '')}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
   ${needPin ? `<label>PIN gospodarza (4–8 cyfr) — do panelu ustawień
-    <input id="apin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off"></label>` : ''}
+    <input id="apin" class="secret" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true"></label>` : ''}
   <button class="big" data-a="login">Zaloguj przez Spotify</button>
   ${U.setupErr ? `<p class="err">${esc(U.setupErr)}</p>` : ''}
   </div>`;
@@ -561,9 +562,9 @@ function viewPick() {
 }
 function viewNew() {
   return `<header class="top"><button class="back" data-a="pick-back">← Wróć</button><h1>Jak masz na imię?</h1></header>
-  <input id="newname" type="text" maxlength="20" placeholder="Imię" autocomplete="off" autocorrect="off" enterkeyhint="next">
+  <input id="newname" type="text" maxlength="20" placeholder="Imię" autocomplete="off" data-1p-ignore data-lpignore="true" autocorrect="off" enterkeyhint="next">
   ${S.settings.requirePersonalPin ? `<label>Ustaw swój PIN (4 cyfry), to nikt nie wykorzysta Twojej kolejki ;)
-    <input id="newpin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off"></label>` : ''}
+    <input id="newpin" class="secret" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true"></label>` : ''}
   <button class="big" data-a="create">Dalej</button>`;
 }
 function viewPin() {

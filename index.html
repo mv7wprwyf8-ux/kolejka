@@ -133,7 +133,7 @@ const DEFAULT_SETTINGS = {
   noRepeatCount: 30,       // nie pozwalaj powtórzyć utworu z ostatnich N zagranych
   allowSelfRegister: true, // goście mogą sami dopisać swoje imię
   approveNewPeople: true,  // nowe imię wymaga PIN-u gospodarza
-  requirePersonalPin: false,
+  requirePersonalPin: true,
   adminPin: ''
 };
 
@@ -142,6 +142,8 @@ function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e)
 let S = load(LS_STATE) || {};
 S = Object.assign({ people: [], queue: [], history: [], currentRound: 0, pushed: null, nowBy: null }, S);
 S.settings = Object.assign({}, DEFAULT_SETTINGS, S.settings || {});
+// migracja v2: osobisty PIN gości włączony domyślnie (także dla wcześniej zapisanych ustawień)
+if ((S.ver || 1) < 2) { S.settings.requirePersonalPin = true; S.ver = 2; }
 let A = load(LS_AUTH) || {};
 function save() { localStorage.setItem(LS_STATE, JSON.stringify(S)); }
 function saveAuth() { localStorage.setItem(LS_AUTH, JSON.stringify(A)); }

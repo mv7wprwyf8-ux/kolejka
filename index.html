@@ -77,6 +77,7 @@
   #results{margin-top:14px}
 
   .pinbox{max-width:360px;margin:30px auto;text-align:center}
+  .pinhint{text-align:center;font-size:20px;color:var(--muted);margin:0 auto;max-width:600px}
   .dots{display:flex;justify-content:center;gap:14px;margin:24px 0;min-height:22px}
   .dots span{width:20px;height:20px;border-radius:50%;background:var(--accent)}
   .dots .hint{background:none;width:auto;height:auto;color:var(--muted)}
@@ -561,17 +562,21 @@ function viewPick() {
 function viewNew() {
   return `<header class="top"><button class="back" data-a="pick-back">← Wróć</button><h1>Jak masz na imię?</h1></header>
   <input id="newname" type="text" maxlength="20" placeholder="Imię" autocomplete="off" autocorrect="off" enterkeyhint="next">
-  ${S.settings.requirePersonalPin ? `<label>Twój PIN (4 cyfry) — żeby nikt inny nie dodawał jako Ty
+  ${S.settings.requirePersonalPin ? `<label>Ustaw swój PIN (4 cyfry), to nikt nie wykorzysta Twojej kolejki ;)
     <input id="newpin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off"></label>` : ''}
   <button class="big" data-a="create">Dalej</button>`;
 }
 function viewPin() {
   const f = U.pinFor || {};
   const p = f.id ? personById(f.id) : null;
-  const title = f.type === 'admin' ? 'PIN gospodarza' : f.type === 'approve' ? `Gospodarz: zatwierdź nową osobę „${U.pendingPerson ? U.pendingPerson.name : ''}”` : f.type === 'set' ? `${p ? p.name : ''}, ustaw swój PIN (4 cyfry)` : `${p ? p.name : ''}, podaj swój PIN`;
+  const title = f.type === 'admin' ? 'PIN gospodarza' : f.type === 'approve' ? `Gospodarz: zatwierdź nową osobę „${U.pendingPerson ? U.pendingPerson.name : ''}”` : f.type === 'set' ? `${p ? p.name : ''}, ustaw swój PIN` : `${p ? p.name : ''}, podaj swój PIN`;
+  const hint = f.type === 'set' ? 'Ustaw swój PIN, to nikt nie wykorzysta Twojej kolejki ;)<br>4 cyfry — zapamiętaj je, będą potrzebne przy każdym dodawaniu utworu.' :
+    f.type === 'person' ? 'Wpisz 4-cyfrowy PIN, który ustawiłeś/aś przy pierwszym dodawaniu. Nie pamiętasz? Poproś gospodarza o reset.' :
+    f.type === 'approve' ? 'Nowe imię musi zatwierdzić gospodarz — poproś go o wpisanie PIN-u.' : '';
   const dots = U.pinBuf.length ? U.pinBuf.split('').map(() => '<span></span>').join('') : '<span class="hint">wpisz PIN</span>';
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'];
   return `<header class="top"><button class="back" data-a="home">← Anuluj</button><h1>${esc(title)}</h1></header>
+  ${hint ? `<p class="pinhint">${hint}</p>` : ''}
   <div class="pinbox"><div class="dots">${dots}</div>
   <div class="keys">${keys.map(k => `<button data-a="key" data-k="${k}" class="${k === 'ok' ? 'ok' : ''}">${k === 'del' ? '⌫' : k === 'ok' ? 'OK' : k}</button>`).join('')}</div></div>`;
 }

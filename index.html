@@ -126,6 +126,7 @@ const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '')
 const LS_STATE = 'kolejka_state_v1', LS_AUTH = 'kolejka_auth_v1', LS_VERIFIER = 'kolejka_verifier';
 const PUSH_BEFORE_MS = 25000;   // ile ms przed końcem utworu wysyłamy następny do Spotify
 const POLL_MS = 4000;
+const APP_VERSION = '1.9 (5.12.2026)';
 const DEFAULT_SETTINGS = {
   roundRobin: true,        // kolejka na zmianę
   maxPending: 1,           // max utworów jednej osoby czekających w kolejce (0 = bez limitu)
@@ -202,7 +203,7 @@ async function tokenRequest(params) {
 }
 async function handleRedirect() {
   const q = new URLSearchParams(location.search);
-  if (!q.has('code') && !q.has('error')) return;
+  if (!q.has('code') && !q.has('error')) { if (location.search) history.replaceState(null, '', REDIRECT); return; }
   history.replaceState(null, '', REDIRECT);
   if (q.get('error')) throw new Error(q.get('error') === 'access_denied' ? 'odmówiono dostępu' : q.get('error'));
   await tokenRequest({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: REDIRECT,
@@ -442,6 +443,18 @@ function fbStatusHtml() {
   return '<span class="muted">Brak — po końcu kolejki o muzyce decyduje Spotify (Autoodtwarzanie).</span>';
 }
 function updateFbStatus() { const el = document.getElementById('fb-status'); if (el) el.innerHTML = fbStatusHtml(); }
+async function checkVersion() {
+  const el = () => document.getElementById('ver-status');
+  try {
+    const r = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' });
+    const m = (await r.text()).match(/const APP_VERSION = '([^']+)'/);
+    if (!el()) return;
+    if (!m) { el().textContent = 'Nie udało się sprawdzić wersji w sieci.'; return; }
+    if (m[1] === APP_VERSION) { el().innerHTML = '<span style="color:var(--ok)">✓ To najnowsza wersja.</span>'; return; }
+    el().innerHTML = `<span class="err">⚠️ W sieci jest nowsza wersja: ${esc(m[1])}.</span>
+      <div class="btns"><button class="btn primary" data-a="reload">↻ Wczytaj nową wersję</button></div>`;
+  } catch (e) { if (el()) el().textContent = 'Brak połączenia — nie sprawdzono wersji.'; }
+}
 async function loadDevices() {
   try { const d = await api('/me/player/devices'); U.devices = (d && d.devices) || []; }
   catch (e) { U.devices = []; showToast(e.message, 'err'); }
@@ -633,6 +646,8 @@ function viewAdmin() {
   <section class="card"><h2>Kolejka (${S.queue.length})</h2>${admQueueHtml()}</section>
   <section class="card"><h2>Osoby (${S.people.length})</h2>${admPeopleHtml()}</section>
   <section class="card"><h2>Zasady</h2>${admSettingsHtml()}</section>
+  <section class="card"><h2>Wersja aplikacji</h2>
+    <p>Wersja <b>${esc(APP_VERSION)}</b></p><div id="ver-status" class="muted">Sprawdzam, czy jest nowsza…</div></section>
   <section class="card"><h2>Konto i dane</h2>
     <p class="muted">Client ID: <span style="font-family:ui-monospace,Menlo,monospace">${esc(A.clientId || '')}</span></p>
     <div class="btns">
@@ -729,7 +744,7 @@ function pinKey(k) {
   const target = (f.type === 'admin' || f.type === 'approve') ? S.settings.adminPin : (personById(f.id) || {}).pin;
   if (target && U.pinBuf === target) {
     U.pinFails = 0; U.pinBuf = '';
-    if (f.type === 'admin') { U.view = 'admin'; render(); loadDevices(); if (fbPlaylistId()) loadFallback(); }
+    if (f.type === 'admin') { U.view = 'admin'; render(); loadDevices(); checkVersion(); if (fbPlaylistId()) loadFallback(); }
     else if (f.type === 'approve') {
       const np = U.pendingPerson; U.pendingPerson = null;
       if (!np) { goHome(); return; }
@@ -821,6 +836,7 @@ document.addEventListener('click', e => {
     case 'resume': playerCmd('/me/player/play', 'PUT'); break;
     case 'skip': playerCmd('/me/player/next', 'POST'); break;
     case 'devices': loadDevices(); break;
+    case 'reload': location.replace(location.pathname + '?v=' + Date.now()); break;
     case 'device': playerCmd('/me/player', 'PUT', { device_ids: [id], play: true }).then(loadDevices); break;
     case 'rm': S.queue = S.queue.filter(q => q.id !== id); save(); render(); break;
     case 'clearq':

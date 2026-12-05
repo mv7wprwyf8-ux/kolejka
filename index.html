@@ -504,6 +504,7 @@ function renderResults() {
   const el = document.getElementById('results');
   if (!el) return;
   if (U.searching && !U.results.length) { el.innerHTML = '<li class="empty muted">Szukam…</li>'; return; }
+  if (U.searchErr) { el.innerHTML = `<li class="empty err">⚠️ Błąd wyszukiwania: ${esc(U.searchErr)}</li>`; return; }
   if (!U.results.length) { el.innerHTML = U.q.trim().length >= 2 ? '<li class="empty muted">Nic nie znaleziono.</li>' : ''; return; }
   el.innerHTML = U.results.map((t, i) => {
     const pr = trackProblem(t);
@@ -518,16 +519,23 @@ function renderResults() {
 let searchTimer, searchSeq = 0;
 async function doSearch() {
   const q = U.q.trim();
-  if (q.length < 2) { U.results = []; U.searching = false; renderResults(); return; }
+  if (q.length < 2) { U.results = []; U.searching = false; U.searchErr = null; renderResults(); return; }
   const seq = ++searchSeq;
   U.searching = true; renderResults();
+  U.searchErr = null;
   try {
-    const j = await api('/search?' + new URLSearchParams({ q, type: 'track', limit: '10', market: 'from_token' }));
+    let j;
+    try { j = await api('/search?' + new URLSearchParams({ q, type: 'track', limit: '10', market: 'from_token' })); }
+    catch (e) {
+      if (e.status !== 400) throw e;
+      j = await api('/search?' + new URLSearchParams({ q, type: 'track' })); // prostsze zapytanie
+    }
     if (seq !== searchSeq) return;
     U.results = (j && j.tracks && j.tracks.items || []).filter(Boolean);
+    if (!U.results.length && !(j && j.tracks)) U.searchErr = 'Spotify zwróciło nieoczekiwaną odpowiedź: ' + JSON.stringify(j).slice(0, 200);
   } catch (e) {
     if (seq !== searchSeq) return;
-    U.results = []; showToast(e.message, 'err');
+    U.results = []; U.searchErr = e.message + (e.status ? ' (kod ' + e.status + ')' : '');
   }
   U.searching = false; renderResults();
 }

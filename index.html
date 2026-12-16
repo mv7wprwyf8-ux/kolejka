@@ -126,7 +126,7 @@ const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '')
 const LS_STATE = 'kolejka_state_v1', LS_AUTH = 'kolejka_auth_v1', LS_VERIFIER = 'kolejka_verifier';
 const PUSH_BEFORE_MS = 25000;   // ile ms przed końcem utworu wysyłamy następny do Spotify
 const POLL_MS = 4000;
-const APP_VERSION = '1.9 (5.12.2026)';
+const APP_VERSION = '1.10 (16.12.2026)';
 const DEFAULT_SETTINGS = {
   roundRobin: true,        // kolejka na zmianę
   maxPending: 1,           // max utworów jednej osoby czekających w kolejce (0 = bez limitu)
@@ -368,10 +368,17 @@ async function startPlay() {
     if (!fbT) { showToast(U.fbErr || 'Playlista tła jest pusta', 'err', 6000); return; }
   }
   const uri = item ? item.track.uri : fbT.uri;
+  // utwór już wysłany do kolejki Spotify: przejdź do niego, zamiast grać go drugi raz
+  const alreadyPushed = !!(item && S.pushed && S.pushed.itemId === item.id);
   const playItem = async (_, deviceId) => {
-    await api('/me/player/play' + (deviceId ? '?device_id=' + encodeURIComponent(deviceId) : ''),
-      { method: 'PUT', body: JSON.stringify({ uris: [uri] }) });
-    if (item) setPushed(item); else noteFallback(fbT);
+    const dq = deviceId ? '?device_id=' + encodeURIComponent(deviceId) : '';
+    if (alreadyPushed) {
+      await api('/me/player/next' + dq, { method: 'POST' });
+      if (!(U.player && U.player.is_playing)) await api('/me/player/play' + dq, { method: 'PUT' }).catch(() => {});
+    } else {
+      await api('/me/player/play' + dq, { method: 'PUT', body: JSON.stringify({ uris: [uri] }) });
+      if (item) setPushed(item); else noteFallback(fbT);
+    }
     setTimeout(poll, 1500);
   };
   const next = item;
@@ -834,7 +841,8 @@ document.addEventListener('click', e => {
   switch (a) {
     case 'pause': playerCmd('/me/player/pause', 'PUT'); break;
     case 'resume': playerCmd('/me/player/play', 'PUT'); break;
-    case 'skip': playerCmd('/me/player/next', 'POST'); break;
+    // z kolejką gości: następny utwór gościa, a nie następny utwór Spotify
+    case 'skip': if (S.queue.length) startPlay(); else playerCmd('/me/player/next', 'POST'); break;
     case 'devices': loadDevices(); break;
     case 'reload': location.replace(location.pathname + '?v=' + Date.now()); break;
     case 'device': playerCmd('/me/player', 'PUT', { device_ids: [id], play: true }).then(loadDevices); break;
@@ -890,7 +898,8 @@ document.addEventListener('input', e => {
 document.addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
   if (e.target.id === 'q') { e.target.blur(); clearTimeout(searchTimer); doSearch(); }
-  if (e.target.id === 'newname' || e.target.id === 'newpin') createPerson();
+  if (e.target.id === 'newname') { const pin = document.getElementById('newpin'); if (pin && !pin.value) pin.focus(); else createPerson(); }
+  if (e.target.id === 'newpin') createPerson();
   if (e.target.id === 'addp') { const b = document.querySelector('[data-a="add-person"]'); if (b) b.click(); }
 });
 

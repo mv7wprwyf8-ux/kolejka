@@ -126,7 +126,7 @@ const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '')
 const LS_STATE = 'kolejka_state_v1', LS_AUTH = 'kolejka_auth_v1', LS_VERIFIER = 'kolejka_verifier';
 const PUSH_BEFORE_MS = 25000;   // ile ms przed końcem utworu wysyłamy następny do Spotify
 const POLL_MS = 4000;
-const APP_VERSION = '1.10 (16.12.2026)';
+const APP_VERSION = '1.11 (17.12.2026)';
 const DEFAULT_SETTINGS = {
   roundRobin: true,        // kolejka na zmianę
   maxPending: 1,           // max utworów jednej osoby czekających w kolejce (0 = bez limitu)
@@ -656,8 +656,10 @@ function viewAdmin() {
   <section class="card"><h2>Wersja aplikacji</h2>
     <p>Wersja <b>${esc(APP_VERSION)}</b></p><div id="ver-status" class="muted">Sprawdzam, czy jest nowsza…</div></section>
   <section class="card"><h2>Konto i dane</h2>
-    <p class="muted">Client ID: <span style="font-family:ui-monospace,Menlo,monospace">${esc(A.clientId || '')}</span></p>
+    <p class="muted" style="margin-bottom:0">Client ID:</p>
+    <div class="code">${esc(A.clientId || '')}</div>
     <div class="btns">
+      <button class="btn" data-a="copy-cid">Kopiuj Client ID</button>
       <button class="btn" data-a="change-pin">Zmień PIN gospodarza</button>
       <button class="btn" data-a="clear-history">Wyczyść historię</button>
       <button class="btn danger" data-a="logout">Wyloguj ze Spotify</button>
@@ -844,6 +846,10 @@ document.addEventListener('click', e => {
     // z kolejką gości: następny utwór gościa, a nie następny utwór Spotify
     case 'skip': if (S.queue.length) startPlay(); else playerCmd('/me/player/next', 'POST'); break;
     case 'devices': loadDevices(); break;
+    case 'copy-cid':
+      (navigator.clipboard ? navigator.clipboard.writeText(A.clientId || '') : Promise.reject())
+        .then(() => showToast('Skopiowano Client ID'), () => showToast('Zaznacz i skopiuj Client ID ręcznie', 'err'));
+      break;
     case 'reload': location.replace(location.pathname + '?v=' + Date.now()); break;
     case 'device': playerCmd('/me/player', 'PUT', { device_ids: [id], play: true }).then(loadDevices); break;
     case 'rm': S.queue = S.queue.filter(q => q.id !== id); save(); render(); break;

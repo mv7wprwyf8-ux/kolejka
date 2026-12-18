@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#121216">
-<title>Kolejka muzyki</title>
+<title>Szafa grająca</title>
 <style>
   :root{
     --bg:#121216; --card:#1d1d24; --card2:#26262f; --line:#33333e;
@@ -111,6 +111,11 @@
   .vol{display:flex;align-items:center;gap:10px;margin-top:14px}
   .vol input{flex:1;height:32px;accent-color:var(--accent)}
   .vol b{width:52px;text-align:right;flex:none}
+  .jukebox{font-size:clamp(36px,6.5vw,60px);font-weight:900;letter-spacing:.06em;text-align:center;color:#fff;
+    text-shadow:0 0 6px var(--accent2),0 0 18px var(--accent),0 0 36px var(--accent);animation:neon 1.4s ease-in-out infinite}
+  @keyframes neon{50%{opacity:.45;text-shadow:0 0 2px var(--accent)}}
+  @media(prefers-reduced-motion:reduce){.jukebox{animation:none}}
+  .bigh{font-size:clamp(28px,4.5vw,40px);line-height:1.15}
   .toast{position:fixed;left:50%;bottom:30px;transform:translate(-50%,30px);opacity:0;pointer-events:none;
     background:#2b2b36;color:#fff;padding:16px 22px;border-radius:16px;font-size:18px;font-weight:600;max-width:90%;
     box-shadow:0 10px 30px rgba(0,0,0,.5);transition:.25s;text-align:center;z-index:9}
@@ -131,7 +136,7 @@ const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '')
 const LS_STATE = 'kolejka_state_v1', LS_AUTH = 'kolejka_auth_v1', LS_VERIFIER = 'kolejka_verifier';
 const PUSH_BEFORE_MS = 25000;   // ile ms przed końcem utworu wysyłamy następny do Spotify
 const POLL_MS = 4000;
-const APP_VERSION = '1.13 (18.12.2026)';
+const APP_VERSION = '1.14 (18.12.2026)';
 const DEFAULT_SETTINGS = {
   roundRobin: true,        // kolejka na zmianę
   maxPending: 1,           // max utworów jednej osoby czekających w kolejce (0 = bez limitu)
@@ -592,7 +597,7 @@ function rulesText() {
   return 'Zasady: ' + (p.join(' · ') || 'brak ograniczeń');
 }
 function viewHome() {
-  return `<header class="top"><h1>🎶 Kolejka muzyki</h1><button class="icon" data-a="admin" aria-label="Panel gospodarza">⚙︎</button></header>
+  return `<header class="top"><h1 class="jukebox">SZAFA GRAJĄCA</h1><button class="icon" data-a="admin" aria-label="Panel gospodarza">⚙︎</button></header>
   <section id="now"></section>
   <button class="big" data-a="start-add">＋ Dodaj utwór</button>
   <p class="rules">${esc(rulesText())}</p>
@@ -642,7 +647,7 @@ function upnextHtml() {
 
 function viewPick() {
   const ppl = S.people.slice().sort((a, b) => a.name.localeCompare(b.name, 'pl'));
-  return `<header class="top"><button class="back" data-a="home">← Wróć</button><h1>Kim jesteś?</h1></header>
+  return `<header class="top"><button class="back" data-a="home">← Wróć</button><h1 class="bigh">Wybierz siebie lub zarejestruj się</h1></header>
   <div class="grid">
     ${ppl.map(p => { const c = canAdd(p); return `<button class="person ${c.ok ? '' : 'blocked'}" data-a="pick" data-id="${esc(p.id)}">
       <span class="pname">${esc(p.name)}</span><span class="pstat">${c.ok ? 'może dodać' : esc(c.short)}</span></button>`; }).join('')}

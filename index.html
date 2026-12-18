@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#121216">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Szafa grająca">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <title>Szafa grająca</title>
 <style>
   :root{
@@ -136,7 +143,8 @@ const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '')
 const LS_STATE = 'kolejka_state_v1', LS_AUTH = 'kolejka_auth_v1', LS_VERIFIER = 'kolejka_verifier';
 const PUSH_BEFORE_MS = 25000;   // ile ms przed końcem utworu wysyłamy następny do Spotify
 const POLL_MS = 4000;
-const APP_VERSION = '1.14 (18.12.2026)';
+const IS_APP = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; // uruchomiona z ekranu początkowego
+const APP_VERSION = '1.15 (19.12.2026)';
 const DEFAULT_SETTINGS = {
   roundRobin: true,        // kolejka na zmianę
   maxPending: 1,           // max utworów jednej osoby czekających w kolejce (0 = bez limitu)
@@ -481,9 +489,10 @@ async function loadDevices() {
 /* ================= Przenoszenie ustawień ================= */
 // link z danymi w części # (nie trafia na serwer): Client ID, zasady, osoby z PIN-ami; bez PIN-u gospodarza i logowania
 const SHARE_KEYS = Object.keys(DEFAULT_SETTINGS).filter(k => k !== 'adminPin');
-function exportLink() {
+function exportLink(withAuth) {
   const d = { v: 1, clientId: A.clientId || '', settings: {}, people: S.people.map(p => ({ name: p.name, pin: p.pin || '' })) };
   SHARE_KEYS.forEach(k => { d.settings[k] = S.settings[k]; });
+  if (withAuth) { d.auth = { refresh: A.refresh || '' }; d.adminPin = S.settings.adminPin || ''; }
   return REDIRECT + '#import=' + b64url(new TextEncoder().encode(JSON.stringify(d)));
 }
 function parseImport(str) {
@@ -501,6 +510,11 @@ function applyImport(d) {
   if (/^[0-9a-f]{32}$/i.test(d.clientId || '') && d.clientId !== A.clientId) {
     A.clientId = d.clientId; A.access = null; A.refresh = null; saveAuth(); // logowanie innego Client ID nie pasuje
   }
+  // link z logowaniem: przejmij token Spotify (np. z Safari do aplikacji na ekranie początkowym)
+  if (d.auth && typeof d.auth.refresh === 'string' && d.auth.refresh && d.clientId === A.clientId) {
+    A.refresh = d.auth.refresh; A.access = null; A.expiresAt = 0; saveAuth();
+  }
+  if (/^\d{4,8}$/.test(d.adminPin || '')) S.settings.adminPin = d.adminPin;
   const st = d.settings || {};
   SHARE_KEYS.forEach(k => {
     if (!(k in st) || typeof st[k] !== typeof DEFAULT_SETTINGS[k]) return;
@@ -567,10 +581,10 @@ function viewSetup() {
   return `<div class="setup">
   <h1>Konfiguracja kolejki</h1>
   <p class="muted">Robisz to raz, jako gospodarz. Potrzebne jest konto Spotify Premium.</p>
-  ${A.clientId ? '' : `<div class="card"><b>Przenosisz z innego urządzenia?</b>
-    <p class="muted" style="margin:4px 0 0">Otwórz tu link z <b>⚙︎ → Przenieś na inne urządzenie</b> albo wklej go poniżej.</p>
+  <div class="card"><b>Przenosisz z innego urządzenia albo z Safari?</b>
+    <p class="muted" style="margin:4px 0 0">Wklej link z <b>⚙︎ → Przenieś na inne urządzenie</b>.${IS_APP ? ' Link <b>z logowaniem</b> (utworzony w Safari na tym iPadzie) od razu uruchomi aplikację — bez logowania do Spotify tutaj.' : ''}</p>
     <div class="inline"><input id="implink" class="txt" type="text" placeholder="Wklej link…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-    <button class="btn primary" data-a="import">Wczytaj</button></div></div>`}
+    <button class="btn primary" data-a="import">Wczytaj</button></div></div>
   <ol class="steps">
     <li>Wejdź na <b>developer.spotify.com/dashboard</b>, zaloguj się swoim kontem Spotify i kliknij <b>Create app</b>.</li>
     <li>Nazwa i opis dowolne. W polu <b>Redirect URIs</b> wklej dokładnie ten adres i kliknij <b>Add</b>:
@@ -729,10 +743,11 @@ function viewAdmin() {
   <section class="card"><h2>Osoby (${S.people.length})</h2>${admPeopleHtml()}</section>
   <section class="card"><h2>Zasady</h2>${admSettingsHtml()}</section>
   <section class="card"><h2>Przenieś na inne urządzenie</h2>
-    <p class="muted">Link przenosi Client ID, zasady, playlistę tła i osoby z ich PIN-ami. Nie przenosi kolejki, historii, PIN-u gospodarza ani logowania do Spotify. Otwórz go na iPadzie (np. wyślij przez AirDrop) i nie udostępniaj go nikomu.</p>
-    ${U.exportLink ? `<div class="code">${esc(U.exportLink)}</div>
+    <p class="muted"><b>Zwykły link</b> przenosi Client ID, zasady, playlistę tła i osoby z ich PIN-ami — bez kolejki, PIN-u gospodarza i logowania. Otwórz go na drugim urządzeniu (np. przez AirDrop).</p>
+    <p class="muted"><b>Link z logowaniem</b> przenosi też PIN gospodarza i logowanie do Spotify. Służy do przeniesienia kolejki z Safari do aplikacji na ekranie początkowym na <b>tym samym iPadzie</b>: skopiuj go i wklej w aplikacji. Daje dostęp do Twojego Spotify — nikomu go nie wysyłaj. Po użyciu Safari może poprosić o ponowne logowanie.</p>
+    ${U.exportLink ? `<p><b>${U.exportAuth ? 'Link z logowaniem' : 'Zwykły link'}:</b></p><div class="code">${esc(U.exportLink)}</div>
       <div class="btns">${navigator.share ? '<button class="btn primary" data-a="share-export">Udostępnij (AirDrop)…</button>' : ''}<button class="btn" data-a="copy-export">Kopiuj link</button></div>` :
-      '<div class="btns"><button class="btn primary" data-a="make-export">Utwórz link</button></div>'}</section>
+      '<div class="btns"><button class="btn primary" data-a="make-export">Utwórz zwykły link</button><button class="btn" data-a="make-export-auth">Utwórz link z logowaniem</button></div>'}</section>
   <section class="card"><h2>Wersja aplikacji</h2>
     <p>Wersja <b>${esc(APP_VERSION)}</b></p><div id="ver-status" class="muted">Sprawdzam, czy jest nowsza…</div></section>
   <section class="card"><h2>Konto i dane</h2>
@@ -965,7 +980,8 @@ document.addEventListener('click', e => {
     // z kolejką gości: następny utwór gościa, a nie następny utwór Spotify
     case 'skip': if (S.queue.length) startPlay(); else playerCmd('/me/player/next', 'POST'); break;
     case 'devices': loadDevices(); break;
-    case 'make-export': U.exportLink = exportLink(); render(); break;
+    case 'make-export': U.exportLink = exportLink(false); U.exportAuth = false; render(); break;
+    case 'make-export-auth': U.exportLink = exportLink(true); U.exportAuth = true; render(); break;
     case 'share-export':
       navigator.share({ title: 'Kolejka – ustawienia', url: U.exportLink }).catch(() => {});
       break;

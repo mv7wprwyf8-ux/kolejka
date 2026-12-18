@@ -106,6 +106,11 @@
   label{display:block;margin:18px 0 6px;font-weight:600}
   label input{margin-top:6px}
 
+  .seek{padding:14px 0 4px;cursor:pointer}
+  .seek .bar{margin-top:0;height:10px;border-radius:5px}
+  .vol{display:flex;align-items:center;gap:10px;margin-top:14px}
+  .vol input{flex:1;height:32px;accent-color:var(--accent)}
+  .vol b{width:52px;text-align:right;flex:none}
   .toast{position:fixed;left:50%;bottom:30px;transform:translate(-50%,30px);opacity:0;pointer-events:none;
     background:#2b2b36;color:#fff;padding:16px 22px;border-radius:16px;font-size:18px;font-weight:600;max-width:90%;
     box-shadow:0 10px 30px rgba(0,0,0,.5);transition:.25s;text-align:center;z-index:9}
@@ -126,7 +131,7 @@ const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '')
 const LS_STATE = 'kolejka_state_v1', LS_AUTH = 'kolejka_auth_v1', LS_VERIFIER = 'kolejka_verifier';
 const PUSH_BEFORE_MS = 25000;   // ile ms przed końcem utworu wysyłamy następny do Spotify
 const POLL_MS = 4000;
-const APP_VERSION = '1.12 (17.12.2026)';
+const APP_VERSION = '1.13 (18.12.2026)';
 const DEFAULT_SETTINGS = {
   roundRobin: true,        // kolejka na zmianę
   maxPending: 1,           // max utworów jednej osoby czekających w kolejce (0 = bez limitu)
@@ -744,8 +749,19 @@ function admPlayHtml() {
   const devs = U.devices == null ? '' : U.devices.length ?
     U.devices.map(d => `<button class="btn small ${d.is_active ? 'primary' : ''}" data-a="device" data-id="${esc(d.id)}">${d.is_active ? '🔊 ' : ''}${esc(d.name)}</button>`).join('') :
     '<span class="muted">Brak urządzeń — otwórz Spotify na laptopie / telefonie / głośniku.</span>';
-  return `${status}
+  const t = p && p.item;
+  const seek = t ? `<div class="seek" data-a="seek" title="Stuknij, aby przewinąć"><div class="bar"><div id="adm-prog" style="width:${(t.duration_ms ? curProgress() / t.duration_ms * 100 : 0).toFixed(1)}%"></div></div></div>
+    <div class="times"><span id="adm-ptime">${fmtDur(curProgress())}</span><span>${fmtDur(t.duration_ms)}</span></div>` : '';
+  const dev = p && p.device;
+  const v = dev && dev.volume_percent != null ? dev.volume_percent : null;
+  const vol = !dev ? '' : dev.supports_volume === false ?
+    '<p class="muted" style="margin:14px 0 0">To urządzenie nie pozwala zmieniać głośności z aplikacji — zmień ją bezpośrednio na nim.</p>' :
+    `<div class="vol"><button class="btn small" data-a="vol" data-d="-10" aria-label="Ciszej">🔉 −</button>
+      <input id="vol" type="range" min="0" max="100" step="1" value="${v == null ? 50 : v}" aria-label="Głośność">
+      <button class="btn small" data-a="vol" data-d="10" aria-label="Głośniej">🔊 +</button><b id="vol-val">${v == null ? '?' : v + '%'}</b></div>`;
+  return `${status}${seek}${vol}
   <div class="btns">
+    <button class="btn" data-a="prev">⏮ Poprzedni</button>
     ${p && p.is_playing ? '<button class="btn" data-a="pause">⏸ Pauza</button>' : '<button class="btn" data-a="resume">▶ Graj</button>'}
     <button class="btn" data-a="skip">⏭ Pomiń utwór</button>
     ${S.queue.length ? '<button class="btn" data-a="start-play">▶ Graj od razu pierwszy z kolejki</button>' : fbPlaylistId() ? '<button class="btn" data-a="start-play">▶ Graj playlistę tła</button>' : ''}
@@ -799,7 +815,7 @@ function admSettingsHtml() {
 function updateLive() {
   const now = document.getElementById('now'); if (now) now.innerHTML = nowHtml();
   const up = document.getElementById('upnext'); if (up) up.innerHTML = upnextHtml();
-  const ap = document.getElementById('adm-play'); if (ap) ap.innerHTML = admPlayHtml();
+  const ap = document.getElementById('adm-play'); if (ap && !U.volDrag) ap.innerHTML = admPlayHtml(); // nie przerywaj przesuwania suwaka
 }
 function tick() {
   const p = U.player;
@@ -807,6 +823,8 @@ function tick() {
   const pr = curProgress();
   const bar = document.getElementById('prog'); if (bar) bar.style.width = (pr / p.item.duration_ms * 100).toFixed(1) + '%';
   const tm = document.getElementById('ptime'); if (tm) tm.textContent = fmtDur(pr);
+  const ab = document.getElementById('adm-prog'); if (ab) ab.style.width = (pr / p.item.duration_ms * 100).toFixed(1) + '%';
+  const at = document.getElementById('adm-ptime'); if (at) at.textContent = fmtDur(pr);
 }
 
 /* ================= Akcje ================= */
@@ -872,6 +890,19 @@ function addResult(i) {
   goHome();
   poll();
 }
+function setVolume(v) {
+  v = Math.max(0, Math.min(100, Math.round(v)));
+  if (U.player && U.player.device) U.player.device.volume_percent = v;
+  updateLive();
+  playerCmd('/me/player/volume?volume_percent=' + v, 'PUT');
+}
+function seekAt(el, e) {
+  const p = U.player; if (!p || !p.item) return;
+  const r = el.getBoundingClientRect();
+  const pos = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * p.item.duration_ms);
+  p.progress_ms = pos; U.playerAt = Date.now(); tick();
+  playerCmd('/me/player/seek?position_ms=' + pos, 'PUT');
+}
 async function playerCmd(path, method, body) {
   try { await api(path, { method, body: body ? JSON.stringify(body) : undefined }); }
   catch (e) { showToast(e.message, 'err', 5000); }
@@ -918,6 +949,13 @@ document.addEventListener('click', e => {
   if (!admin) return;
   switch (a) {
     case 'pause': playerCmd('/me/player/pause', 'PUT'); break;
+    case 'prev': playerCmd('/me/player/previous', 'POST'); break;
+    case 'seek': seekAt(el, e); break;
+    case 'vol': {
+      const d = U.player && U.player.device;
+      setVolume((d && d.volume_percent != null ? d.volume_percent : 50) + (+el.dataset.d));
+      break;
+    }
     case 'resume': playerCmd('/me/player/play', 'PUT'); break;
     // z kolejką gości: następny utwór gościa, a nie następny utwór Spotify
     case 'skip': if (S.queue.length) startPlay(); else playerCmd('/me/player/next', 'POST'); break;
@@ -976,6 +1014,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const el = e.target;
+  if (el.id === 'vol' && U.view === 'admin') { U.volDrag = false; setVolume(+el.value); return; }
   if (!el.dataset || !el.dataset.set || U.view !== 'admin') return;
   const k = el.dataset.set;
   S.settings[k] = el.type === 'checkbox' ? el.checked : el.type === 'text' ? el.value.trim() : Math.max(0, parseInt(el.value, 10) || 0);
@@ -983,6 +1022,7 @@ document.addEventListener('change', e => {
   if (k === 'fallbackPlaylist') { U.fb = null; S.fbRecent = []; save(); loadFallback(true); }
 });
 document.addEventListener('input', e => {
+  if (e.target.id === 'vol') { const b = document.getElementById('vol-val'); if (b) b.textContent = e.target.value + '%'; }
   if (e.target.id === 'q') { U.q = e.target.value; clearTimeout(searchTimer); searchTimer = setTimeout(doSearch, 350); }
 });
 document.addEventListener('keydown', e => {
@@ -1001,6 +1041,9 @@ function armIdle() {
   idleTimer = setTimeout(goHome, U.view === 'admin' ? 180000 : 60000);
 }
 document.addEventListener('pointerdown', armIdle, true);
+document.addEventListener('pointerdown', e => { if (e.target.id === 'vol') U.volDrag = true; }, true);
+document.addEventListener('pointerup', () => { setTimeout(() => { U.volDrag = false; }, 300); }, true);
+document.addEventListener('pointercancel', () => { U.volDrag = false; }, true);
 document.addEventListener('input', armIdle, true);
 
 /* ================= Start ================= */

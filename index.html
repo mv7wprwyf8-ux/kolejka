@@ -144,7 +144,7 @@ const LS_STATE = 'kolejka_state_v1', LS_AUTH = 'kolejka_auth_v1', LS_VERIFIER = 
 const PUSH_BEFORE_MS = 25000;   // ile ms przed końcem utworu wysyłamy następny do Spotify
 const POLL_MS = 4000;
 const IS_APP = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; // uruchomiona z ekranu początkowego
-const APP_VERSION = '1.15 (19.12.2026)';
+const APP_VERSION = '1.16 (19.12.2026)';
 const DEFAULT_SETTINGS = {
   roundRobin: true,        // kolejka na zmianę
   maxPending: 1,           // max utworów jednej osoby czekających w kolejce (0 = bez limitu)
@@ -665,7 +665,7 @@ function viewPick() {
   <div class="grid">
     ${ppl.map(p => { const c = canAdd(p); return `<button class="person ${c.ok ? '' : 'blocked'}" data-a="pick" data-id="${esc(p.id)}">
       <span class="pname">${esc(p.name)}</span><span class="pstat">${c.ok ? 'może dodać' : esc(c.short)}</span></button>`; }).join('')}
-    ${S.settings.allowSelfRegister ? `<button class="person add" data-a="new">＋ Nie ma mnie na liście${S.settings.approveNewPeople ? '<br><small style="font-weight:400;font-size:14px;color:var(--muted)">potrzebna zgoda gospodarza</small>' : ''}</button>` : ''}
+    ${S.settings.allowSelfRegister ? `<button class="person add" data-a="new">＋ Zarejestruj się${S.settings.approveNewPeople ? '<br><small style="font-weight:400;font-size:14px;color:var(--muted)">potrzebna zgoda gospodarza</small>' : ''}</button>` : ''}
   </div>
   ${!ppl.length && !S.settings.allowSelfRegister ? '<p class="muted">Gospodarz nie dodał jeszcze żadnych osób.</p>' : ''}`;
 }
